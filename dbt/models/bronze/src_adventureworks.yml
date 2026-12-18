@@ -1,0 +1,191 @@
+version: 2
+
+# Expected latency: AdventureWorks 2014 is a historical snapshot, not a daily feed.
+# Production policy is warn after 24 hours and error after 48 hours without a new ModifiedDate.
+# On this lab database the check runs and reports the snapshot as stale. That result is expected.
+
+sources:
+  - name: adventureworks
+    database: AdventureWorks2014
+    schema: Sales
+    loaded_at_field: ModifiedDate
+    freshness:
+      warn_after: {count: 24, period: hour}
+      error_after: {count: 48, period: hour}
+    tables:
+      - name: SalesOrderHeader
+        description: Contains the sales order header information
+        loaded_at_field: ModifiedDate
+        freshness:
+          warn_after: {count: 24, period: hour}
+          error_after: {count: 48, period: hour}
+        columns:
+          - name: SalesOrderID
+            description: Primary key for sales orders
+            tests:
+              - unique
+              - not_null
+          - name: OrderDate
+            description: Date when the order was placed
+          - name: CustomerID
+            description: Foreign key reference to customer
+          - name: SalesPersonID
+            description: ID of the sales person
+          - name: TerritoryID
+            description: Sales territory ID
+          - name: Status
+            description: Current status of the order
+          - name: OnlineOrderFlag
+            description: Flag indicating if the order was placed online
+          - name: ModifiedDate
+            description: Date when the record was last modified
+      - name: SalesOrderDetail
+        description: Contains the sales order detail line items
+        loaded_at_field: ModifiedDate
+        freshness:
+          warn_after: {count: 24, period: hour}
+          error_after: {count: 48, period: hour}
+        columns:
+          - name: SalesOrderDetailID
+            description: Primary key for sales order details
+            tests:
+              - unique
+              - not_null
+          - name: SalesOrderID
+            description: Foreign key reference to sales order header
+          - name: ProductID
+            description: Foreign key reference to product
+          - name: OrderQty
+            description: Quantity ordered
+            tests:
+              - not_null
+          - name: UnitPrice
+            description: Unit price of the product
+            tests:
+              - not_null
+          - name: UnitPriceDiscount
+            description: Discount amount applied to unit price
+          - name: LineTotal
+            description: Total amount for this line item
+            tests:
+              - not_null
+          - name: ModifiedDate
+            description: Date when the record was last modified
+      - name: Customer
+        description: Contains customer information
+        loaded_at_field: ModifiedDate
+        freshness:
+          warn_after: {count: 24, period: hour}
+          error_after: {count: 48, period: hour}
+        columns:
+          - name: CustomerID
+            description: Primary key for customers
+            tests:
+              - unique
+              - not_null
+          - name: PersonID
+            description: Foreign key reference to person
+          - name: StoreID
+            description: Foreign key reference to store
+          - name: TerritoryID
+            description: Sales territory ID
+          - name: ModifiedDate
+            description: Date when the record was last modified
+
+  - name: adventureworks_production
+    database: AdventureWorks2014
+    schema: Production
+    loaded_at_field: ModifiedDate
+    freshness:
+      warn_after: {count: 24, period: hour}
+      error_after: {count: 48, period: hour}
+    tables:
+      - name: Product
+        description: Contains product information
+        loaded_at_field: ModifiedDate
+        freshness:
+          warn_after: {count: 24, period: hour}
+          error_after: {count: 48, period: hour}
+        columns:
+          - name: ProductID
+            description: Primary key for products
+            tests:
+              - unique
+              - not_null
+          - name: Name
+            description: Product name
+            tests:
+              - not_null
+          - name: ProductNumber
+            description: Product number
+          - name: ProductSubcategoryID
+            description: Foreign key reference to product subcategory
+          - name: StandardCost
+            description: Standard cost of the product
+            tests:
+              - not_null
+          - name: ListPrice
+            description: List price of the product
+            tests:
+              - not_null
+          - name: DiscontinuedDate
+            description: Date when the product was discontinued
+          - name: SellStartDate
+            description: Date when the product started selling
+          - name: SellEndDate
+            description: Date when the product stopped selling
+          - name: ModifiedDate
+            description: Date when the record was last modified
+      - name: ProductSubcategory
+        description: Contains product subcategory information
+        loaded_at_field: ModifiedDate
+        freshness:
+          warn_after: {count: 24, period: hour}
+          error_after: {count: 48, period: hour}
+        columns:
+          - name: ProductSubcategoryID
+            description: Primary key for product subcategories
+            tests:
+              - unique
+              - not_null
+          - name: ProductCategoryID
+            description: Foreign key reference to product category
+          - name: Name
+            description: Subcategory name
+            tests:
+              - not_null
+          - name: ModifiedDate
+            description: Date when the record was last modified
+
+  - name: adventureworks_person
+    database: AdventureWorks2014
+    schema: Person
+    loaded_at_field: ModifiedDate
+    freshness:
+      warn_after: {count: 24, period: hour}
+      error_after: {count: 48, period: hour}
+    tables:
+      - name: Person
+        description: Contains person information
+        loaded_at_field: ModifiedDate
+        freshness:
+          warn_after: {count: 24, period: hour}
+          error_after: {count: 48, period: hour}
+        columns:
+          - name: BusinessEntityID
+            description: Primary key for persons
+            tests:
+              - unique
+              - not_null
+          - name: FirstName
+            description: Person first name
+            tests:
+              - not_null
+          - name: LastName
+            description: Person last name
+            tests:
+              - not_null
+          - name: EmailPromotion
+            description: Email promotion preference
+          - name: ModifiedDate
+            description: Date when the record was last modified 

@@ -1,0 +1,128 @@
+version: 2
+
+models:
+  - name: brnz_sales_orders
+    description: Staging model combining sales order headers and details
+    columns:
+      - name: sales_order_id
+        description: Primary key for sales orders
+        tests:
+          - not_null
+      - name: order_detail_id
+        description: Primary key for sales order details
+        tests:
+          - not_null
+      - name: order_date
+        description: Date when the order was placed
+      - name: due_date
+        description: Date when the order is due
+      - name: ship_date
+        description: Date when the order was shipped
+      - name: status
+        description: Current status of the order
+        tests:
+          - accepted_values:
+              values: [1, 2, 3, 4, 5]
+      - name: online_order_flag
+        description: Flag indicating if the order was placed online
+        tests:
+          - accepted_values:
+              values: [0, 1]
+      - name: sales_order_number
+        description: Unique sales order number
+      - name: purchase_order_number
+        description: Customer purchase order number
+      - name: customer_id
+        description: Foreign key reference to customer
+        tests:
+          - not_null
+          - relationships:
+              to: ref('brnz_customers')
+              field: CustomerID
+      - name: sales_person_id
+        description: ID of the sales person
+      - name: territory_id
+        description: Sales territory ID
+      - name: product_id
+        description: Foreign key reference to product
+        tests:
+          - relationships:
+              to: ref('brnz_products')
+              field: ProductID
+      - name: order_qty
+        description: Quantity ordered
+        tests:
+          - not_null
+          - expect_column_values_to_be_positive
+      - name: unit_price
+        description: Unit price of the product
+        tests:
+          - not_null
+          - expect_column_values_to_be_positive
+      - name: unit_price_discount
+        description: Discount amount applied to unit price
+      - name: line_total
+        description: Total amount for this line item
+        tests:
+          - not_null
+          - expect_column_values_to_be_positive
+    tests:
+      - dbt_utils.unique_combination_of_columns:
+          combination_of_columns:
+            - sales_order_id
+            - order_detail_id
+
+  - name: brnz_customers
+    description: Customer data with person information joined
+    columns:
+      - name: CustomerID
+        description: Primary key for customers
+        tests:
+          - unique
+          - not_null
+      - name: FirstName
+        description: Customer first name
+      - name: LastName
+        description: Customer last name
+      - name: EmailPromotion
+        description: Email promotion preference
+        tests:
+          - accepted_values:
+              values: [0, 1, 2]
+      - name: StoreID
+        description: Store identifier
+      - name: TerritoryID
+        description: Sales territory ID
+      - name: last_modified_date
+        description: Date when the record was last modified
+
+  - name: brnz_products
+    description: Product data with subcategory information joined
+    columns:
+      - name: ProductID
+        description: Primary key for products
+        tests:
+          - unique
+          - not_null
+      - name: ProductName
+        description: Product name
+        tests:
+          - not_null
+      - name: ProductNumber
+        description: Product number
+      - name: StandardCost
+        description: Standard cost of the product. Zero is valid for some components.
+        tests:
+          - not_null
+      - name: ListPrice
+        description: List price of the product. Zero is valid for components that are not sold directly.
+        tests:
+          - not_null
+      - name: SellStartDate
+        description: Date when the product started selling
+      - name: SellEndDate
+        description: Date when the product stopped selling
+      - name: DiscontinuedDate
+        description: Date when the product was discontinued
+      - name: last_modified_date
+        description: Date when the record was last modified

@@ -1,0 +1,46 @@
+# Mẫu cấu hình kết nối DBT đến SQL Server
+# Sao chép file này thành profiles.yml và điền thông tin của bạn.
+# File profiles.yml đã được bỏ qua bởi .gitignore (không commit thông tin nhạy cảm).
+
+dbt_airflow_project:
+  target: dev
+  outputs:
+    dev:
+      type: sqlserver
+      driver: 'ODBC Driver 17 for SQL Server'
+      server: sqlserver          # hoặc localhost, ten-may-chu
+      port: 1433
+      database: AdventureWorks2014
+      schema: dbo
+      user: YOUR_USERNAME        # thay bằng username của bạn
+      password: YOUR_PASSWORD    # thay bằng password của bạn
+      windows_login: False
+      encrypt: False
+      trust_cert: True
+      threads: 4
+      timeout_seconds: 300
+      retries: 3
+      authentication: sql
+      keepalives_idle: 0
+      application_name: dbt_airflow_project
+      retry_on_error: True
+
+    prod:
+      type: sqlserver
+      driver: 'ODBC Driver 17 for SQL Server'
+      server: sqlserver
+      port: 1433
+      database: AdventureWorks2014
+      schema: dbo
+      user: YOUR_USERNAME
+      password: YOUR_PASSWORD
+      windows_login: False
+      encrypt: False
+      trust_cert: True
+      threads: 4
+      timeout_seconds: 300
+      retries: 3
+      authentication: sql
+      keepalives_idle: 0
+      application_name: dbt_airflow_project_prod
+      retry_on_error: True

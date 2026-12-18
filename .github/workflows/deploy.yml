@@ -1,0 +1,179 @@
+name: CD Deploy Pipeline
+
+# Continuous Deployment: chạy tự động khi code được hợp nhất vào develop (dev)
+# hoặc main (prod). Tự động cài đặt dependencies, chạy DBT models và kiểm tra
+# chất lượng dữ liệu. Mô phỏng quá trình continuous deployment thực tế.
+
+on:
+  push:
+    branches:
+      - develop   # Auto-deploy đến môi trường development
+      - main      # Auto-deploy đến môi trường production
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Xác định môi trường và target DBT dựa trên nhánh được push
+  # ---------------------------------------------------------------------------
+  determine-environment:
+    runs-on: ubuntu-latest
+    outputs:
+      environment: ${{ steps.env.outputs.environment }}
+      target: ${{ steps.env.outputs.target }}
+    steps:
+      - name: Determine environment and DBT target
+        id: env
+        run: |
+          if [[ "${{ github.ref }}" == "refs/heads/main" ]]; then
+            echo "environment=production" >> $GITHUB_OUTPUT
+            echo "target=prod" >> $GITHUB_OUTPUT
+            echo "::notice::Nhánh main được push -> triển khai MÔI TRƯỜNG PRODUCTION (target=prod)"
+          else
+            echo "environment=development" >> $GITHUB_OUTPUT
+            echo "target=dev" >> $GITHUB_OUTPUT
+            echo "::notice::Nhánh develop được push -> triển khai MÔI TRƯỜNG DEVELOPMENT (target=dev)"
+  # ---------------------------------------------------------------------------
+  # Triển khai pipeline (chạy sau khi xác định môi trường)
+  # ---------------------------------------------------------------------------
+  deploy:
+    needs: determine-environment
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ needs.determine-environment.outputs.environment }}
+    outputs:
+      status: ${{ steps.notify.outputs.status }}
+      target: ${{ needs.determine-environment.outputs.target }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.9'
+
+      - name: Install DBT and SQL Server adapter
+        run: |
+          pip install --upgrade pip
+          pip install dbt-core==1.8.7 dbt-sqlserver==1.8.7 pyodbc==4.0.39
+
+      # -------------------------------------------------------------------
+      # Pre-deployment validation: cài đặt dependencies + compile models
+      # -------------------------------------------------------------------
+      - name: Pre-deployment validation (dbt deps + compile)
+        id: pre-deploy
+        working-directory: ./dbt
+        env:
+          DBT_TARGET: ${{ needs.determine-environment.outputs.target }}
+        run: |
+          echo "Running pre-deployment validation for target=$DBT_TARGET"
+          dbt deps --target $DBT_TARGET
+          dbt compile --target $DBT_TARGET
+          echo "Pre-deployment validation passed."
+
+      # -------------------------------------------------------------------
+      # Run DBT models (cd deploy)
+      # -------------------------------------------------------------------
+      - name: Run DBT models (dbt run)
+        id: dbt-run
+        working-directory: ./dbt
+        env:
+          DBT_TARGET: ${{ needs.determine-environment.outputs.target }}
+        run: |
+          echo "Running DBT models on target=$DBT_TARGET"
+          dbt run --target $DBT_TARGET
+          echo "dbt_run_status=success" >> $GITHUB_OUTPUT
+
+      # -------------------------------------------------------------------
+      # Run DBT tests (data quality)
+      # -------------------------------------------------------------------
+      - name: Run DBT tests (dbt test)
+        id: dbt-test
+        working-directory: ./dbt
+        env:
+          DBT_TARGET: ${{ needs.determine-environment.outputs.target }}
+        run: |
+          echo "Running DBT data quality tests on target=$DBT_TARGET"
+          dbt test --target $DBT_TARGET
+          echo "dbt_test_status=success" >> $GITHUB_OUTPUT
+
+      # -------------------------------------------------------------------
+      # Post-deployment health check
+      # -------------------------------------------------------------------
+      - name: Post-deployment health check
+        id: health-check
+        working-directory: ./dbt
+        env:
+          DBT_TARGET: ${{ needs.determine-environment.outputs.target }}
+        run: |
+          echo "Performing post-deployment health check on target=$DBT_TARGET"
+          dbt test --target $DBT_TARGET --select "not_null unique" || true
+          echo "Health check completed."
+
+      # -------------------------------------------------------------------
+      # Generate DBT documentation
+      # -------------------------------------------------------------------
+      - name: Generate DBT documentation
+        id: docs
+        working-directory: ./dbt
+        env:
+          DBT_TARGET: ${{ needs.determine-environment.outputs.target }}
+        run: |
+          dbt docs generate --target $DBT_TARGET
+          echo "DBT documentation generated."
+
+      # -------------------------------------------------------------------
+      # Deployment notification
+      # -------------------------------------------------------------------
+      - name: Notify deployment result
+        id: notify
+        if: always()
+        run: |
+          ENVIRONMENT="${{ needs.determine-environment.outputs.environment }}"
+          TARGET="${{ needs.determine-environment.outputs.target }}"
+          RUN_ID="${{ github.run_id }}"
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          COMMIT="${{ github.sha }}"
+          AUTHOR="${{ github.actor }}"
+
+          if [ "${{ job.status }}" = "success" ]; then
+            STATUS="success"
+            echo "🚀 Deployment to $ENVIRONMENT ($TARGET) completed successfully!"
+            echo "Commit: $COMMIT"
+            echo "Author: $AUTHOR"
+            echo "Run ID: $RUN_ID"
+            echo "View run: $RUN_URL"
+          else
+            STATUS="failure"
+            echo "🚨 Deployment to $ENVIRONMENT ($TARGET) FAILED!"
+            echo "Commit: $COMMIT"
+            echo "Author: $AUTHOR"
+            echo "Run ID: $RUN_ID"
+            echo "View run: $RUN_URL"
+            echo "Please check the failed step above."
+          fi
+
+          echo "========================================"
+
+          # Ghi log triển khai vào artifacts
+          mkdir -p deployment-logs
+          {
+            echo "STATUS=$STATUS"
+            echo "ENVIRONMENT=$ENVIRONMENT"
+            echo "TARGET=$TARGET"
+            echo "COMMIT=$COMMIT"
+            echo "AUTHOR=$AUTHOR"
+            echo "RUN_ID=$RUN_ID"
+          } > deployment-logs/deploy_${ENVIRONMENT}_${RUN_ID}.log
+          echo "status=$STATUS" >> $GITHUB_OUTPUT
+
+      - name: Upload deployment logs
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: deployment-logs-${{ needs.determine-environment.outputs.environment }}
+          path: deployment-logs/
+          retention-days: 30

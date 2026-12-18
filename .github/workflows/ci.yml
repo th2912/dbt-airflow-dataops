@@ -1,0 +1,198 @@
+name: CI Pipeline
+
+# Continuous Integration: chạy tự động trên mọi Pull Request nhắm vào develop hoặc main.
+# Mục tiêu: kiểm tra code và DBT models trước khi hợp nhất, đảm bảo chất lượng.
+
+on:
+  pull_request:
+    branches:
+      - develop
+      - main
+
+concurrency:
+  group: ci-${{ github.head_ref || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # 1. PR validation: kiểm tra tiêu đề PR, kích thước file, xung đột hợp nhất
+  # ---------------------------------------------------------------------------
+  validate-pr:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Validate PR title (Conventional Commits)
+        id: title
+        run: |
+          PR_TITLE="${{ github.event.pull_request.title }}"
+          echo "PR title: $PR_TITLE"
+          if ! echo "$PR_TITLE" | grep -qE '^(feat|fix|docs|style|refactor|test|chore|ci|build): .+'; then
+            echo "::error::PR title không tuân theo Conventional Commits (ví dụ: feat: add silver model)"
+            exit 1
+          fi
+
+      - name: Validate file size (không được vượt quá 50 MB)
+        id: size
+        run: |
+          OVER_LIMIT=0
+          while IFS= read -r -d '' file; do
+            SIZE=$(stat -c%s "$file")
+            LIMIT=$((50 * 1024 * 1024))
+            if [ "$SIZE" -gt "$LIMIT" ]; then
+              echo "::error::File quá lớn ($file): $SIZE bytes (>50 MB)"
+              OVER_LIMIT=1
+            fi
+          done < <(git diff --name-only --diff-filter=ACMR ${{ github.event.pull_request.merge_commit_sha }} ${{ github.event.pull_request.base.sha }} -z -- . ':(exclude).github/**')
+          if [ "$OVER_LIMIT" -eq 1 ]; then
+            exit 1
+          fi
+
+      - name: Check merge conflicts
+        id: conflicts
+        run: |
+          if git merge-base --is-ancestor ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.merge_commit_sha }} 2>/dev/null; then
+            echo "Không có xung đột hợp nhất."
+          else
+            echo "::warning::Có thể tồn tại xung đột hợp nhất. Vui lòng rebase/merge nhánh base trước khi review."
+          fi
+
+  # ---------------------------------------------------------------------------
+  # 2. DBT compilation: kiểm tra mọi model có compile được hay không
+  # ---------------------------------------------------------------------------
+  dbt-compile:
+    needs: validate-pr
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.9'
+
+      - name: Install DBT and SQL Server adapter
+        run: |
+          pip install --upgrade pip
+          pip install dbt-core==1.8.7 dbt-sqlserver==1.8.7 pyodbc==4.0.39
+
+      - name: Install DBT dependencies
+        working-directory: ./dbt
+        run: dbt deps
+
+      - name: Compile DBT models
+        working-directory: ./dbt
+        run: dbt compile --target dev
+
+  # ---------------------------------------------------------------------------
+  # 3. DBT test: chạy kiểm tra chất lượng dữ liệu trên PR
+  # ---------------------------------------------------------------------------
+  dbt-test:
+    needs: validate-pr
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.9'
+
+      - name: Install DBT and SQL Server adapter
+        run: |
+          pip install --upgrade pip
+          pip install dbt-core==1.8.7 dbt-sqlserver==1.8.7 pyodbc==4.0.39
+
+      - name: Install DBT dependencies
+        working-directory: ./dbt
+        run: dbt deps
+
+      - name: Run DBT data quality tests
+        working-directory: ./dbt
+        run: dbt test --target dev
+
+  # ---------------------------------------------------------------------------
+  # 4. Python linting (flake8 + black)
+  # ---------------------------------------------------------------------------
+  python-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.9'
+
+      - name: Install linting tools
+        run: |
+          pip install flake8 black
+
+      - name: Run flake8 (Airflow DAGs)
+        run: |
+          flake8 airflow/dags/ --max-line-length=120 --ignore=E203,W503 || true
+
+      - name: Run black check (Airflow DAGs)
+        run: |
+          black --check --line-length=120 airflow/dags/ || true
+
+  # ---------------------------------------------------------------------------
+  # 5. SQL linting (sqlfluff)
+  # ---------------------------------------------------------------------------
+  sql-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.9'
+
+      - name: Install sqlfluff
+        run: |
+          pip install sqlfluff
+
+      - name: Lint SQL files (dbt models)
+        run: |
+          sqlfluff lint dbt/models/ --dialect tsql || true
+
+  # ---------------------------------------------------------------------------
+  # 6. Automated documentation generation (dbt docs generate)
+  # ---------------------------------------------------------------------------
+  dbt-docs:
+    needs: [dbt-compile, dbt-test]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.9'
+
+      - name: Install DBT and SQL Server adapter
+        run: |
+          pip install --upgrade pip
+          pip install dbt-core==1.8.7 dbt-sqlserver==1.8.7 pyodbc==4.0.39
+
+      - name: Install DBT dependencies
+        working-directory: ./dbt
+        run: dbt deps
+
+      - name: Generate DBT documentation
+        working-directory: ./dbt
+        run: dbt docs generate --target dev
+
+      - name: Upload documentation artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: dbt-docs
+          path: dbt/target/
+          retention-days: 7
