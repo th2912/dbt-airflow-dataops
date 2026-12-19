@@ -11,7 +11,7 @@ Pipeline tự động trích xuất dữ liệu từ **SQL Server (AdventureWork
 ## 📑 Mục lục
 
 - [Giới thiệu](#giới-thiệu)
-- [Ngành kỹ thuật sử dụng](#ngành-kỹ-thực-sử-dụng)
+
 - [Kiến trúc hệ thống](#kiến-trúc-hệ-thống)
 - [Cấu trúc thư mục](#cấu-trúc-thư-mục)
 - [Mô hình DBT (Bronze / Silver / Gold)](#mô-hình-dbt-bronze--silver--gold)
@@ -42,24 +42,10 @@ SQL Server (AdventureWorks)
 │   Bronze        │─────▶│    Silver       │─────▶│      Gold       │
 │  (raw ingestion)│      │ (business logic)│      │ (analytics marts)│
 └─────────────────┘      └─────────────────┘      └─────────────────┘
-        │                                              │
-        ▼                                              ▼
-   dbt source freshness                     Báo cáo / phân tích kinh doanh
+         │                                                 │
+         ▼                                                 ▼
+dbt source freshness                              Báo cáo / phân tích 
 ```
-
-
-## 🛠 Ngành kỹ thuật sử dụng
-
-| Mục đích | Công nghệ | Phiên bản |
-|----------|-----------|-----------|
-| Orchestration | Apache Airflow | - |
-| Transformation | DBT (Data Build Tool) | 1.8.7 |
-| Cơ sở dữ liệu nguồn | SQL Server (AdventureWorks 2014) | - |
-| Metadata Airflow | PostgreSQL | 13 |
-| Containerization | Docker & Docker Compose | - |
-| CI/CD | GitHub Actions | - |
-| Version control | Git & GitHub | - |
-| Ngôn ngữ | SQL, Python, YAML | - |
 
 ---
 
