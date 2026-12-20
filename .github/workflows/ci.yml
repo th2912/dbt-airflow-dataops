@@ -20,7 +20,7 @@ jobs:
   # 1. PR validation: kiểm tra tiêu đề PR, kích thước file, xung đột hợp nhất
   # ---------------------------------------------------------------------------
   validate-pr:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -85,7 +85,7 @@ jobs:
 
   dbt-compile:
     needs: validate-pr
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -93,7 +93,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.9'
+          python-version: '3.11'
 
       - name: Install DBT and SQL Server adapter
         run: |
@@ -102,6 +102,12 @@ jobs:
 
       - name: Create DBT profiles.yml
         uses: ./.github/actions/create-dbt-profiles
+        with:
+          dbt_target: ${{ needs.determine-environment.outputs.target }}
+          dbt_server: ${{ secrets.DBT_SERVER }}
+          dbt_user: ${{ secrets.DBT_USER }}
+          dbt_password: ${{ secrets.DBT_PASSWORD }}
+          dbt_database: ${{ secrets.DBT_DATABASE }}
 
       - name: Install DBT dependencies
         working-directory: ./dbt
@@ -116,7 +122,7 @@ jobs:
   # ---------------------------------------------------------------------------
   dbt-test:
     needs: validate-pr
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -124,7 +130,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.9'
+          python-version: '3.11'
 
       - name: Install DBT and SQL Server adapter
         run: |
@@ -146,7 +152,7 @@ jobs:
   # 4. Python linting (flake8 + black)
   # ---------------------------------------------------------------------------
   python-lint:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -154,7 +160,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.9'
+          python-version: '3.11'
 
       - name: Install linting tools
         run: |
@@ -172,7 +178,7 @@ jobs:
   # 5. SQL linting (sqlfluff)
   # ---------------------------------------------------------------------------
   sql-lint:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -180,7 +186,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.9'
+          python-version: '3.11'
 
       - name: Install sqlfluff
         run: |
@@ -195,7 +201,7 @@ jobs:
   # ---------------------------------------------------------------------------
   dbt-docs:
     needs: [dbt-compile, dbt-test]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -203,7 +209,7 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.9'
+          python-version: '3.11'
 
       - name: Install DBT and SQL Server adapter
         run: |

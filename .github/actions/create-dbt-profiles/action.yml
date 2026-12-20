@@ -1,87 +1,99 @@
+
 name: 'Create DBT profiles.yml'
-description: 'Generate dbt profiles.yml from GitHub Secrets for SQL Server connection'
+description: 'Generate dbt profiles.yml for SQL Server'
+
 inputs:
   dbt_target:
     description: 'DBT target environment (dev or prod)'
     required: false
     default: 'dev'
+
+  dbt_server:
+    description: 'SQL Server hostname'
+    required: true
+
+  dbt_user:
+    description: 'SQL Server username'
+    required: true
+
+  dbt_password:
+    description: 'SQL Server password'
+    required: true
+
+  dbt_database:
+    description: 'SQL Server database'
+    required: true
+
 runs:
-  using: "composite"
+  using: 'composite'
   steps:
-    - name: Create DBT profiles.yml from GitHub Secrets
-      working-directory: ./dbt
+    - name: Create DBT profiles.yml
       shell: bash
+      env:
+        DBT_TARGET: ${{ inputs.dbt_target }}
+        DBT_SERVER: ${{ inputs.dbt_server }}
+        DBT_USER: ${{ inputs.dbt_user }}
+        DBT_PASSWORD: ${{ inputs.dbt_password }}
+        DBT_DATABASE: ${{ inputs.dbt_database }}
       run: |
-        if [ -z "${{ secrets.DBT_SERVER }}" ] || [ -z "${{ secrets.DBT_USER }}" ] || [ -z "${{ secrets.DBT_PASSWORD }}" ]; then
-          echo "::warning::DBT secrets not configured. Please add DBT_SERVER, DBT_USER, DBT_PASSWORD to GitHub Secrets."
-          echo "dbt compile/test/run will fail without a valid profiles.yml."
-          cat > profiles.yml << 'EOF'
-          dbt_airflow_project:
-            target: dev
-            outputs:
-              dev:
-                type: sqlserver
-                driver: 'ODBC Driver 17 for SQL Server'
-                server: localhost
-                port: 1433
-                database: AdventureWorks2014
-                schema: dbo
-                user: sa
-                password: placeholder
-                threads: 4
-              prod:
-                type: sqlserver
-                driver: 'ODBC Driver 17 for SQL Server'
-                server: localhost
-                port: 1433
-                database: AdventureWorks2014
-                schema: dbo
-                user: sa
-                password: placeholder
-                threads: 4
-          EOF
-        else
-          cat > profiles.yml << EOF
-          dbt_airflow_project:
-            target: ${{ inputs.dbt_target }}
-            outputs:
-              dev:
-                type: sqlserver
-                driver: 'ODBC Driver 17 for SQL Server'
-                server: ${{ secrets.DBT_SERVER }}
-                port: 1433
-                database: ${{ secrets.DBT_DATABASE }}
-                schema: dbo
-                user: ${{ secrets.DBT_USER }}
-                password: ${{ secrets.DBT_PASSWORD }}
-                windows_login: False
-                encrypt: False
-                trust_cert: True
-                threads: 4
-                timeout_seconds: 300
-                retries: 3
-                authentication: sql
-                keepalives_idle: 0
-                application_name: dbt_airflow_project
-                retry_on_error: True
-              prod:
-                type: sqlserver
-                driver: 'ODBC Driver 17 for SQL Server'
-                server: ${{ secrets.DBT_SERVER }}
-                port: 1433
-                database: ${{ secrets.DBT_DATABASE }}
-                schema: dbo
-                user: ${{ secrets.DBT_USER }}
-                password: ${{ secrets.DBT_PASSWORD }}
-                windows_login: False
-                encrypt: False
-                trust_cert: True
-                threads: 4
-                timeout_seconds: 300
-                retries: 3
-                authentication: sql
-                keepalives_idle: 0
-                application_name: dbt_airflow_project_prod
-                retry_on_error: True
-          EOF
+        set -euo pipefail
+
+        if [[ "$DBT_TARGET" != "dev" && "$DBT_TARGET" != "prod" ]]; then
+          echo "::error::Invalid DBT target: $DBT_TARGET"
+          exit 1
         fi
+
+        mkdir -p "$HOME/.dbt"
+
+        python3 - <<'PY'
+        import json
+        import os
+        from pathlib import Path
+
+        def yaml_value(value):
+            return json.dumps(value, ensure_ascii=False)
+
+        target = os.environ["DBT_TARGET"]
+        server = os.environ["DBT_SERVER"]
+        user = os.environ["DBT_USER"]
+        password = os.environ["DBT_PASSWORD"]
+        database = os.environ["DBT_DATABASE"]
+
+        profile = f"""dbt_airflow_project:
+          target: {target}
+          outputs:
+            dev:
+              type: sqlserver
+              driver: 'ODBC Driver 17 for SQL Server'
+              server: {yaml_value(server)}
+              port: 1433
+              database: {yaml_value(database)}
+              schema: dbo
+              user: {yaml_value(user)}
+              password: {yaml_value(password)}
+              windows_login: false
+              encrypt: false
+              trust_cert: true
+              threads: 4
+
+            prod:
+              type: sqlserver
+              driver: 'ODBC Driver 17 for SQL Server'
+              server: {yaml_value(server)}
+              port: 1433
+              database: {yaml_value(database)}
+              schema: dbo
+              user: {yaml_value(user)}
+              password: {yaml_value(password)}
+              windows_login: false
+              encrypt: false
+              trust_cert: true
+              threads: 4
+        """
+
+        output = Path.home() / ".dbt" / "profiles.yml"
+        output.write_text(profile, encoding="utf-8")
+
+        print(f"Created DBT profiles.yml for target: {target}")
+        print(f"Profile location: {output}")
+        PY

@@ -42,8 +42,7 @@ jobs:
   deploy:
     needs: determine-environment
     runs-on: ubuntu-24.04
-    environment:
-      name: ${{ needs.determine-environment.outputs.environment }}
+    environment: ${{ needs.determine-environment.outputs.environment }}
     outputs:
       status: ${{ steps.notify.outputs.status }}
       target: ${{ needs.determine-environment.outputs.target }}
@@ -66,6 +65,10 @@ jobs:
         uses: ./.github/actions/create-dbt-profiles
         with:
           dbt_target: ${{ needs.determine-environment.outputs.target }}
+          dbt_server: ${{ secrets.DBT_SERVER }}
+          dbt_user: ${{ secrets.DBT_USER }}
+          dbt_password: ${{ secrets.DBT_PASSWORD }}
+          dbt_database: ${{ secrets.DBT_DATABASE }}
 
       # -------------------------------------------------------------------
       # Pre-deployment validation: cài đặt dependencies + compile models
