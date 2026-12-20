@@ -1,12 +1,12 @@
-# Kiến trúc hệ thống DataOps Pipeline
+# DataOps Pipeline System Architecture
 
-## 1. Tổng quan dữ liệu luồng (Data Flow)
+## 1. Data Flow Overview
 
-Dự án triển khai Pipeline dữ liệu kiểu **Medallion Architecture** (Bronze → Silver → Gold) trên SQL Server AdventureWorks 2014, điều phối bởi Apache Airflow và tự động hóa bằng GitHub Actions CI/CD.
+This project implements a Medallion Architecture (Bronze → Silver → Gold) data pipeline on SQL Server AdventureWorks 2014, orchestrated by Apache Airflow and automated with GitHub Actions CI/CD.
 
 ```mermaid
 flowchart TD
-    %% Nguồn dữ liệu
+    %% Data source
     SQLServer[("SQL Server<br/>AdventureWorks 2014<br/>dbo schema")]
     
     %% DBT Bronze
@@ -31,7 +31,7 @@ flowchart TD
     %% External
     Dev[Developer<br/>Git feature branch]
     
-    %% Luồng
+    %% Data flow
     SQLServer -->|source()| B1
     SQLServer -->|source()| B2
     SQLServer -->|source()| B3
@@ -64,47 +64,47 @@ flowchart TD
     class Airflow,GH tool
 ```
 
-## 2. Thành phần kỹ thuật
+## 2. Technical Components
 
-| Thành phần | Công nghệ | Vai trò |
-|------------|-----------|---------|
-| Nguồn dữ liệu | SQL Server (AdventureWorks 2014) | Lưu trữ dữ liệu thô bán hàng |
-| Orchestration | Apache Airflow | Lên lịch, điều phối, xử lý lỗi, retry |
-| Transformation | DBT (Data Build Tool) | Xây dựng mô hình Bronze/Silver/Gold |
-| Metadata DB | PostgreSQL | Lưu metadata của Airflow |
-| Containerization | Docker & Docker Compose | Đóng gói tất cả dịch vụ |
-| CI/CD | GitHub Actions | Kiểm tra PR, tự động triển khai khi merge |
-| Version control | Git & GitHub | Quản lý mã nguồn, nhánh main/develop/feature |
+| Component | Technology | Role |
+|-----------|------------|------|
+| Data Source | SQL Server (AdventureWorks 2014) | Stores raw sales data |
+| Orchestration | Apache Airflow | Scheduling, orchestration, error handling, retry |
+| Transformation | DBT (Data Build Tool) | Builds Bronze/Silver/Gold models |
+| Metadata DB | PostgreSQL | Stores Airflow metadata |
+| Containerization | Docker & Docker Compose | Containerizes all services |
+| CI/CD | GitHub Actions | PR checks, automated deployment on merge |
+| Version Control | Git & GitHub | Source control, main/develop/feature branches |
 
-## 3. Các lớp mô hình DBT (Medallion)
+## 3. DBT Model Layers (Medallion)
 
 ### Bronze Layer (Raw ingestion)
-- **brnz_sales_orders**: Kết hợp SalesOrderHeader + SalesOrderDetail
-- **brnz_customers**: Kết hợp Customer + Person
-- **brnz_products**: Kết hợp Product + ProductSubcategory
-- Chất liệu: `view`, schema `bronze`
-- Có kiểm tra tươi mới nguồn (source freshness)
+- **brnz_sales_orders**: Combines SalesOrderHeader + SalesOrderDetail
+- **brnz_customers**: Combines Customer + Person
+- **brnz_products**: Combines Product + ProductSubcategory
+- Materialization: `view`, schema: `bronze`
+- Includes source freshness checks
 
 ### Silver Layer (Business transformation)
-- **slvr_sales_orders**: Làm sạch, tính toán gross_amount, order_channel, lọc dữ liệu hợp lệ
-- **slvr_customers**: Chuẩn hóa tên, full_name
-- **slvr_products**: Chuẩn hóa màu sắc, cỡ, is_discontinued
-- Chất liệu: `table`, schema `silver`
+- **slvr_sales_orders**: Cleans data, computes `gross_amount`, `order_channel`, filters valid records
+- **slvr_customers**: Standardizes names, creates `full_name`
+- **slvr_products**: Standardizes color/size, creates `is_discontinued` flag
+- Materialization: `table`, schema: `silver`
 
 ### Gold Layer (Analytics-ready)
-- **gld_sales_summary**: Tóm tắt doanh thu theo ngày
-- **gld_customer_metrics**: Chỉ số KPI theo khách hàng
-- **gld_product_performance**: Hiệu suất và lợi nhuận theo sản phẩm
-- Chất liệu: `table`, schema `gold`, có index để tối ưu truy vấn
+- **gld_sales_summary**: Daily sales summary
+- **gld_customer_metrics**: Customer KPI metrics
+- **gld_product_performance**: Product performance and profitability metrics
+- Materialization: `table`, schema: `gold`, with indexes for query optimization
 
-## 4. Luồng vận hành (Pipeline Execution)
+## 4. Pipeline Execution Flow
 
-1. **Airflow Scheduler** kích hoạt DAG `dbt_dataops_pipeline` theo lịch `@daily`.
+1. **Airflow Scheduler** triggers DAG `dbt_dataops_pipeline` on `@daily` schedule.
 2. **Bronze**: `dbt run --select bronze` → `dbt test --select bronze`.
-3. **Silver**: `dbt run --select silver` → `dbt test --select silver` (chạy sau Bronze thành công).
-4. **Gold**: `dbt run --select gold` → `dbt test --select gold` (chạy sau Silver thành công).
-5. **Freshness**: `dbt source freshness` chạy song song để kiểm tra dữ liệu nguồn có mới hay không.
-6. Thất bại bất kỳ bước nào → kích hoạt thông báo lỗi.
+3. **Silver**: `dbt run --select silver` → `dbt test --select silver` (runs after Bronze succeeds).
+4. **Gold**: `dbt run --select gold` → `dbt test --select gold` (runs after Silver succeeds).
+5. **Freshness**: `dbt source freshness` runs in parallel to check if source data is fresh.
+6. Any step failure triggers error notification.
 
 ## 5. CI/CD Pipeline (GitHub Actions)
 
@@ -116,13 +116,13 @@ flowchart TD
 └─────────────┘      │  lint (py/sql)   │      │  dbt deps       │
                      │  PR validation   │      │  dbt run --target│
                      └──────────────────┘      │  dbt test --target│
-                                                │  notify + logs   │
-                                                └─────────────────┘
+                                                 │  notify + logs   │
+                                                 └─────────────────┘
 ```
 
-## 6. Môi trường triển khai
+## 6. Deployment Environments
 
-| Môi trường | Nhánh Git | Target DBT | Kích hoạt |
-|------------|-----------|------------|-----------|
-| Development | `develop` | `dev` | Push vào develop |
-| Production | `main` | `prod` | Push vào main |
+| Environment | Git Branch | DBT Target | Trigger |
+|-------------|------------|------------|---------|
+| Development | `develop` | `dev` | Push to develop |
+| Production | `main` | `prod` | Push to main |

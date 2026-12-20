@@ -1,101 +1,101 @@
 # Deployment Runbook - DataOps Pipeline
 
-Tài liệu hướng dẫn triển khai và vận hành pipeline DataOps qua GitHub Actions CI/CD.
+This document guides deployment and operation of the DataOps pipeline via GitHub Actions CI/CD.
 
-## 1. Mục đích
+## 1. Purpose
 
-Runbook này ghi lại quy trình triển khai (deployment) tự động của pipeline DBT khi code được hợp nhất vào nhánh `develop` (môi trường dev) hoặc `main` (môi trường prod).
+This runbook documents the automated deployment process of the DBT pipeline when code is merged into the `develop` branch (development environment) or `main` branch (production environment).
 
-## 2. Cấu trúc nhánh (GitFlow đơn giản)
+## 2. Branch Structure (Simple GitFlow)
 
-| Nhánh | Mục đích | Môi trường DBT target |
-|-------|----------|----------------------|
-| `main` | Production (ổn định) | `prod` |
+| Branch | Purpose | DBT Target Environment |
+|--------|---------|----------------------|
+| `main` | Production (stable) | `prod` |
 | `develop` | Integration (dev) | `dev` |
-| `feature/<tên>` | Phát triển tính năng mới | - (chạy CI trên PR) |
+| `feature/<name>` | New feature development | - (CI runs on PR) |
 
-Quy tắc commit: Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`, `ci:`, `build:`).
+Commit convention: Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`, `ci:`, `build:`).
 
-## 3. CI Pipeline (ci.yml) - Chạy trên Pull Request
+## 3. CI Pipeline (ci.yml) - Runs on Pull Request
 
-Kích hoạt khi mở PR nhắm vào `develop` hoặc `main`.
+Triggered when opening a PR targeting `develop` or `main`.
 
-Công việc:
-1. **validate-pr**: Kiểm tra tiêu đề PR theo Conventional Commits, kích thước file (<50 MB), xung đột hợp nhất.
-2. **dbt-compile**: `dbt deps` + `dbt compile --target dev` (đảm bảo mọi model compile được).
-3. **dbt-test**: `dbt test --target dev` (chạy kiểm tra chất lượng dữ liệu).
-4. **python-lint**: `flake8` + `black` cho Airflow DAGs.
-5. **sql-lint**: `sqlfluff` cho các file SQL.
-6. **dbt-docs**: `dbt docs generate` và lưu artifact.
+Jobs:
+1. **validate-pr**: Validates PR title per Conventional Commits, file size (<50 MB), merge conflicts.
+2. **dbt-compile**: `dbt deps` + `dbt compile --target dev` (ensures all models compile).
+3. **dbt-test**: `dbt test --target dev` (runs data quality tests).
+4. **python-lint**: `flake8` + `black` for Airflow DAGs.
+5. **sql-lint**: `sqlfluff` for SQL files.
+6. **dbt-docs**: `dbt docs generate` and stores artifact.
 
-## 4. CD Pipeline (deploy.yml) - Chạy khi merge
+## 4. CD Pipeline (deploy.yml) - Runs on Merge
 
-Kích hoạt khi push vào `develop` hoặc `main`.
+Triggered when pushing to `develop` or `main`.
 
-### Quy trình triển khai
+### Deployment Process
 
 ```text
 Push develop/main
     ↓
-Xác định môi trường (dev vs prod) + target DBT
+Determine environment (dev vs prod) + DBT target
     ↓
 Pre-deployment validation: dbt deps + dbt compile --target
     ↓
-dbt run --target        (chạy các mô hình biến đổi)
+dbt run --target        (run transformation models)
     ↓
-dbt test --target       (chạy kiểm tra chất lượng dữ liệu)
+dbt test --target       (run data quality tests)
     ↓
 Post-deployment health check
     ↓
 dbt docs generate
     ↓
-Thông báo kết quả + lưu log triển khai
+Notify result + store deployment logs
 ```
 
-### Môi trường và target
+### Environment and Target
 
-| Nhánh | Môi trường | Target DBT | Thông báo |
-|-------|------------|------------|-----------|
-| `develop` | Development | `dev` | Triển khai dev |
-| `main` | Production | `prod` | Triển khai prod |
+| Branch | Environment | DBT Target | Notification |
+|--------|-------------|------------|--------------|
+| `develop` | Development | `dev` | Deploy dev |
+| `main` | Production | `prod` | Deploy prod |
 
-## 5. Rollback (hoàn tác)
+## 5. Rollback
 
-Nếu triển khai bị thất bại (dbt run hoặc dbt test lỗi):
+If deployment fails (dbt run or dbt test error):
 
-1. GitHub Actions sẽ báo trạng thái **failure** và lưu log vào artifact `deployment-logs-<env>`.
-2. Xem log lỗi trong tab **Actions** của repository.
-3. Sửa lỗi trên nhánh feature, mở PR mới, merge lại vào `develop`/`main`.
-4. (Tùy chọn) Một phiên bản rollback có thể được thực hiện bằng cách revert commit gây lỗi và merge lại, workflow sẽ tự động chạy lại.
+1. GitHub Actions reports **failure** status and stores logs in artifact `deployment-logs-<env>`.
+2. Check error logs in the **Actions** tab of the repository.
+3. Fix the error on the feature branch, open a new PR, and merge again into `develop`/`main`.
+4. (Optional) Rollback can be performed by reverting the failing commit and merging again; the workflow will run automatically.
 
-## 6. Theo dõi và thông báo
+## 6. Monitoring and Notifications
 
-- Mỗi lần triển khai, GitHub Actions ghi log vào thư mục `deployment-logs/` và tải lên dưới dạng artifact (lưu 30 ngày).
-- Trạng thái thành công/thất bại hiển thị rõ trên trang **Actions** của repository.
-- Có thể thêm badge trạng thái vào `README.md` (xem phần 8).
+- Each deployment, GitHub Actions writes logs to `deployment-logs/` and uploads them as an artifact (retained for 30 days).
+- Success/failure status is clearly displayed on the repository **Actions** page.
+- Deployment status badges can be added to `README.md` (see section 8).
 
-## 7. Mẹo khắc phục sự cố (Troubleshooting)
+## 7. Troubleshooting
 
-| Lỗi thường gặp | Nguyên nhân可能 | Cách khắc phục |
-|----------------|------------------|----------------|
-| `dbt compile` lỗi | Lỗi cú pháp SQL / thiếu dependency | Kiểm tra lại model SQL, chạy `dbt deps` |
-| `dbt test` lỗi | Dữ liệu không thỏa mãn kiểm tra (not_null, unique, relationships) | Kiểm tra dữ liệu nguồn SQL Server, điều chỉnh model hoặc kiểm tra |
-| Kết nối SQL Server thất bại | Thiếu secrets / sai thông tin kết nối | Kiểm tra `dbt/profiles.yml` và secrets GitHub |
-| Workflow không chạy | Nhánh không khớp `on.push.branches` | Đảm bảo push vào `develop` hoặc `main` |
+| Common Error | Possible Cause | Solution |
+|--------------|---------------|----------|
+| `dbt compile` error | SQL syntax error / missing dependency | Check SQL models, run `dbt deps` |
+| `dbt test` error | Data fails validation (not_null, unique, relationships) | Check SQL Server source data, adjust models or tests |
+| SQL Server connection failed | Missing secrets / incorrect connection info | Check `dbt/profiles.yml` and GitHub secrets |
+| Workflow not running | Branch doesn't match `on.push.branches` | Ensure pushing to `develop` or `main` |
 
-## 8. Deployment Status Badge (tùy chọn)
+## 8. Deployment Status Badge (Optional)
 
-Thêm badge vào `README.md` để hiển thị trạng thái triển khai:
+Add badges to `README.md` to display deployment status:
 
 ```markdown
 ![CD Deploy](https://github.com/th2912/dbt-airflow-dataops/actions/workflows/deploy.yml/badge.svg)
 ![CI Pipeline](https://github.com/th2912/dbt-airflow-dataops/actions/workflows/ci.yml/badge.svg)
 ```
 
-## 9. Lịch sử triển khai
+## 9. Deployment History
 
-Lịch sử triển khai được ghi lại trong các artifact `deployment-logs-dev` và `deployment-logs-prod` trên GitHub Actions, lưu trong 30 ngày. Mỗi bản log chứa:
-- Trạng thái (success/failure)
-- Môi trường và target DBT
-- Commit ID và tác giả
-- Run ID và đường dẫn xem chi tiết trên GitHub Actions
+Deployment history is stored in artifacts `deployment-logs-dev` and `deployment-logs-prod` on GitHub Actions, retained for 30 days. Each log contains:
+- Status (success/failure)
+- Environment and DBT target
+- Commit ID and author
+- Run ID and link to view details on GitHub Actions
