@@ -199,5 +199,4 @@ start_pipeline >> dbt_snapshot_freshness
 dbt_test_gold >> end_pipeline
 
 # Failure notification triggers on any failure
-[dbt_run_bronze, dbt_test_bronze, dbt_run_silver, dbt_test_silver,
- dbt_run_gold, dbt_test_gold, dbt_snapshot_freshness] >> notify_failure 
+[dbt_run_bronze, dbt_test_bronze, dbt_run_silver, dbt_test_silver, dbt_run_gold, dbt_test_gold, dbt_snapshot_freshness] >> notify_failure 
