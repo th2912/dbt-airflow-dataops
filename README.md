@@ -1,7 +1,7 @@
 # DBT and Airflow Data Pipeline Project
 
-![DBT CI](https://github.com/th2912/dbt-airflow-dataops/actions/workflows/ci.yml/badge.svg)
-![Python Quality](https://github.com/th2912/dbt-airflow-dataops/actions/workflows/ci.yml/badge.svg)
+![DBT CI](https://github.com/th2912/dbt-airflow-dataops/actions/workflows/ci.yml/badge.svg?branch=main)
+![Python Quality](https://github.com/th2912/dbt-airflow-dataops/actions/workflows/deploy.yml/badge.svg?branch=main)
 
 ## 👋 Welcome!
 
