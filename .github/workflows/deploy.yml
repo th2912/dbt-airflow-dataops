@@ -19,7 +19,7 @@ jobs:
   # Xác định môi trường và target DBT dựa trên nhánh được push
   # ---------------------------------------------------------------------------
   determine-environment:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       environment: ${{ steps.env.outputs.environment }}
       target: ${{ steps.env.outputs.target }}
@@ -41,7 +41,7 @@ jobs:
   # ---------------------------------------------------------------------------
   deploy:
     needs: determine-environment
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     environment:
       name: ${{ needs.determine-environment.outputs.environment }}
     outputs:
@@ -54,7 +54,8 @@ jobs:
       - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.9'
+          python-version: '3.11'
+          cache: 'pip'
 
       - name: Install DBT and SQL Server adapter
         run: |
