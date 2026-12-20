@@ -24,33 +24,56 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Validate PR title (Conventional Commits)
-        id: title
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
-          PR_TITLE="${{ github.event.pull_request.title }}"
           echo "PR title: $PR_TITLE"
-          if ! echo "$PR_TITLE" | grep -qE '^(feat|fix|docs|style|refactor|test|chore|ci|build): .+'; then
-            echo "::error::PR title không tuân theo Conventional Commits (ví dụ: feat: add silver model)"
+          if ! echo "$PR_TITLE" | grep -qE '^(feat|fix|docs|style|refactor|test|chore|ci|build)(\([^)]+\))?: .+'; then
+            echo "::error::PR title không tuân theo Conventional Commits."
             exit 1
           fi
 
-      - name: Validate file size (không được vượt quá 50 MB)
-        id: size
+      - name: Validate file size (50 MB)
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           OVER_LIMIT=0
-          while IFS= read -r -d '' file; do
-            SIZE=$(stat -c%s "$file")
-            LIMIT=$((50 * 1024 * 1024))
-            if [ "$SIZE" -gt "$LIMIT" ]; then
-              echo "::error::File quá lớn ($file): $SIZE bytes (>50 MB)"
-              OVER_LIMIT=1
-            fi
-          done < <(git diff --name-only --diff-filter=ACMR ${{ github.event.pull_request.merge_commit_sha }} ${{ github.event.pull_request.base.sha }} -z -- . ':(exclude).github/**')
-          if [ "$OVER_LIMIT" -eq 1 ]; then
-            exit 1
-          fi
 
+          while IFS= read -r -d '' file; do
+            if [ -f "$file" ]; then
+              SIZE=$(stat -c%s "$file")
+              LIMIT=$((50 * 1024 * 1024))
+
+              if [ "$SIZE" -gt "$LIMIT" ]; then
+                echo "::error::File quá lớn: $file ($SIZE bytes)"
+                OVER_LIMIT=1
+              fi
+            fi
+          done < <(
+            git diff --name-only --diff-filter=ACMR \
+              "$BASE_SHA...$HEAD_SHA" -z -- . ':(exclude).github/**'
+          )
+
+          exit "$OVER_LIMIT"
+
+      - name: Check merge conflicts
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if git merge-base --is-ancestor "$BASE_SHA" "$HEAD_SHA"; then
+            echo "Không có xung đột hợp nhất."
+          else
+            echo "::warning::Branch chưa cập nhật với base branch."
+          fi
       - name: Check merge conflicts
         id: conflicts
         run: |
@@ -60,9 +83,6 @@ jobs:
             echo "::warning::Có thể tồn tại xung đột hợp nhất. Vui lòng rebase/merge nhánh base trước khi review."
           fi
 
-  # ---------------------------------------------------------------------------
-  # 2. DBT compilation: kiểm tra mọi model có compile được hay không
-  # ---------------------------------------------------------------------------
   dbt-compile:
     needs: validate-pr
     runs-on: ubuntu-latest
@@ -142,11 +162,11 @@ jobs:
 
       - name: Run flake8 (Airflow DAGs)
         run: |
-          flake8 airflow/dags/ --max-line-length=120 --ignore=E203,W503 || true
+          flake8 airflow/dags/ --max-line-length=120 --ignore=E203,W503 
 
       - name: Run black check (Airflow DAGs)
         run: |
-          black --check --line-length=120 airflow/dags/ || true
+          black --check --line-length=120 airflow/dags/ 
 
   # ---------------------------------------------------------------------------
   # 5. SQL linting (sqlfluff)
@@ -168,7 +188,7 @@ jobs:
 
       - name: Lint SQL files (dbt models)
         run: |
-          sqlfluff lint dbt/models/ --dialect tsql || true
+          sqlfluff lint dbt/models/ --dialect tsql 
 
   # ---------------------------------------------------------------------------
   # 6. Automated documentation generation (dbt docs generate)
