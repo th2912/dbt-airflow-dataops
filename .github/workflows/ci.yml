@@ -1,14 +1,16 @@
 name: CI Pipeline
 
-# Continuous Integration: chạy tự động trên mọi Pull Request nhắm vào develop hoặc main.
-# Mục tiêu: kiểm tra code và DBT models trước khi hợp nhất, đảm bảo chất lượng.
-
 on:
+  push:
+    branches:
+      - develop
+
   pull_request:
     branches:
       - develop
       - main
 
+  workflow_dispatch:
 concurrency:
   group: ci-${{ github.head_ref || github.run_id }}
   cancel-in-progress: true
