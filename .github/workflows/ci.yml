@@ -69,8 +69,10 @@ jobs:
           pip install --upgrade pip
           pip install dbt-core==1.8.7 dbt-sqlserver==1.8.7 pyodbc==4.0.39
 
-      - name: Create DBT profiles.yml
+      - name: Create DBT profiles.yml from GitHub Secrets
         uses: ./.github/actions/create-dbt-profiles
+        with:
+          dbt_target: dev
 
       - name: Install DBT dependencies
         working-directory: ./dbt
@@ -97,8 +99,14 @@ jobs:
           pip install --upgrade pip
           pip install dbt-core==1.8.7 dbt-sqlserver==1.8.7 pyodbc==4.0.39
 
-      - name: Create DBT profiles.yml
+      - name: Create DBT profiles.yml from GitHub Secrets
         uses: ./.github/actions/create-dbt-profiles
+        with:
+          dbt_target: dev
+        env:
+          DBT_SERVER: ${{ secrets.DBT_SERVER }}
+          DBT_USER: ${{ secrets.DBT_USER }}
+          DBT_PASSWORD: ${{ secrets.DBT_PASSWORD }}
 
       - name: Install DBT dependencies
         working-directory: ./dbt
@@ -167,8 +175,10 @@ jobs:
           pip install --upgrade pip
           pip install dbt-core==1.8.7 dbt-sqlserver==1.8.7 pyodbc==4.0.39
 
-      - name: Create DBT profiles.yml
+      - name: Create DBT profiles.yml from GitHub Secrets
         uses: ./.github/actions/create-dbt-profiles
+        with:
+          dbt_target: dev
 
       - name: Install DBT dependencies
         working-directory: ./dbt

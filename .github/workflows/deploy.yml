@@ -55,7 +55,11 @@ jobs:
       - name: Create DBT profiles.yml
         uses: ./.github/actions/create-dbt-profiles
         with:
-          dbt_target: ${{ needs.determine-environment.outputs.target }}
+          dbt_target: ${{ needs.determine-environment.outputs.target }}        
+        env:
+          DBT_SERVER: ${{ secrets.DBT_SERVER }}
+          DBT_USER: ${{ secrets.DBT_USER }}
+          DBT_PASSWORD: ${{ secrets.DBT_PASSWORD }}
 
       - name: Pre-deployment validation (dbt deps + compile)
         id: pre-deploy
