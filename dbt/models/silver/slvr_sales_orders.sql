@@ -30,7 +30,6 @@ cleaned as (
         unit_price,
         unit_price_discount,
         line_total,
-        -- Calculated fields
         unit_price * order_qty as gross_amount,
         line_total / nullif(order_qty, 0) as effective_unit_price,
         case 

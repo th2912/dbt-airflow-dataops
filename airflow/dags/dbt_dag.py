@@ -16,7 +16,6 @@ from airflow.operators.bash import BashOperator
 from airflow.operators.empty import EmptyOperator
 from airflow.utils.trigger_rule import TriggerRule
 
-# Default arguments for all tasks
 default_args = {
     'owner': 'data-eng-team',
     'depends_on_past': False,
@@ -27,7 +26,6 @@ default_args = {
     'execution_timeout': timedelta(minutes=30),
 }
 
-# DAG definition
 dag = DAG(
     'dbt_dataops_pipeline',
     default_args=default_args,
@@ -39,9 +37,6 @@ dag = DAG(
     doc_md=__doc__,
 )
 
-# ---------------------------------------------------------------------------
-# Start / End placeholder tasks
-# ---------------------------------------------------------------------------
 start_pipeline = EmptyOperator(
     task_id='start_pipeline',
     dag=dag,
@@ -61,9 +56,6 @@ Marks the successful completion of all DBT models and tests.
 """,
 )
 
-# ---------------------------------------------------------------------------
-# Bronze layer tasks
-# ---------------------------------------------------------------------------
 dbt_run_bronze = BashOperator(
     task_id='dbt_run_bronze',
     bash_command='cd /opt/airflow/dbt && dbt run --select bronze --profiles-dir .',
@@ -87,9 +79,6 @@ and custom tests (positive values, etc.).
 """,
 )
 
-# ---------------------------------------------------------------------------
-# Silver layer tasks
-# ---------------------------------------------------------------------------
 dbt_run_silver = BashOperator(
     task_id='dbt_run_silver',
     bash_command='cd /opt/airflow/dbt && dbt run --select silver --profiles-dir .',
@@ -114,9 +103,6 @@ and custom tests.
 """,
 )
 
-# ---------------------------------------------------------------------------
-# Gold layer tasks
-# ---------------------------------------------------------------------------
 dbt_run_gold = BashOperator(
     task_id='dbt_run_gold',
     bash_command='cd /opt/airflow/dbt && dbt run --select gold --profiles-dir .',
@@ -139,9 +125,6 @@ Includes not_null, unique, accepted_values, and custom tests.
 """,
 )
 
-# ---------------------------------------------------------------------------
-# Freshness check task
-# ---------------------------------------------------------------------------
 dbt_snapshot_freshness = BashOperator(
     task_id='dbt_source_freshness',
     bash_command='cd /opt/airflow/dbt && dbt source freshness --profiles-dir .',
@@ -154,9 +137,6 @@ all AdventureWorks sources.
 """,
 )
 
-# ---------------------------------------------------------------------------
-# Failure notification task
-# ---------------------------------------------------------------------------
 notify_failure = BashOperator(
     task_id='notify_pipeline_failure',
     bash_command="""
@@ -178,26 +158,14 @@ Production would send this payload to email or Slack.
 """,
 )
 
-# ---------------------------------------------------------------------------
-# Task dependencies
-# ---------------------------------------------------------------------------
-# Bronze: run -> test
 start_pipeline >> dbt_run_bronze >> dbt_test_bronze
-
-# Silver: depends on bronze completion
 dbt_test_bronze >> dbt_run_silver >> dbt_test_silver
-
-# Gold: depends on silver completion
 dbt_test_silver >> dbt_run_gold >> dbt_test_gold
-
-# Freshness check runs independently (can run in parallel)
 start_pipeline >> dbt_snapshot_freshness
 
-# Model path marks the pipeline complete.
-# Freshness stays a monitored check: AdventureWorks 2014 is a static
-# snapshot, so a 24h/48h freshness error must not hide a successful transform.
+# AdventureWorks 2014 is a static snapshot, so a 24h/48h freshness
+# error must not hide a successful transform.
 dbt_test_gold >> end_pipeline
 
-# Failure notification triggers on any failure
 [dbt_run_bronze, dbt_test_bronze, dbt_run_silver, dbt_test_silver,
  dbt_run_gold, dbt_test_gold, dbt_snapshot_freshness] >> notify_failure 

@@ -1,9 +1,5 @@
 name: CD Deploy Pipeline
 
-# Continuous Deployment: chạy tự động khi code được hợp nhất vào develop (dev)
-# hoặc main (prod). Tự động cài đặt dependencies, chạy DBT models và kiểm tra
-# chất lượng dữ liệu. Mô phỏng quá trình continuous deployment thực tế.
-
 on:
   push:
     branches:
@@ -15,9 +11,6 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # ---------------------------------------------------------------------------
-  # Xác định môi trường và target DBT dựa trên nhánh được push
-  # ---------------------------------------------------------------------------
   determine-environment:
     runs-on: ubuntu-latest
     outputs:
@@ -36,9 +29,7 @@ jobs:
             echo "target=dev" >> $GITHUB_OUTPUT
             echo "::notice::Nhánh develop được push -> triển khai MÔI TRƯỜNG DEVELOPMENT (target=dev)"
           fi
-  # ---------------------------------------------------------------------------
-  # Triển khai pipeline (chạy sau khi xác định môi trường)
-  # ---------------------------------------------------------------------------
+
   deploy:
     needs: determine-environment
     runs-on: ubuntu-latest
@@ -66,9 +57,6 @@ jobs:
         with:
           dbt_target: ${{ needs.determine-environment.outputs.target }}
 
-      # -------------------------------------------------------------------
-      # Pre-deployment validation: cài đặt dependencies + compile models
-      # -------------------------------------------------------------------
       - name: Pre-deployment validation (dbt deps + compile)
         id: pre-deploy
         working-directory: ./dbt
@@ -80,9 +68,6 @@ jobs:
           dbt compile --target $DBT_TARGET
           echo "Pre-deployment validation passed."
 
-      # -------------------------------------------------------------------
-      # Run DBT models (cd deploy)
-      # -------------------------------------------------------------------
       - name: Run DBT models (dbt run)
         id: dbt-run
         working-directory: ./dbt
@@ -93,9 +78,6 @@ jobs:
           dbt run --target $DBT_TARGET
           echo "dbt_run_status=success" >> $GITHUB_OUTPUT
 
-      # -------------------------------------------------------------------
-      # Run DBT tests (data quality)
-      # -------------------------------------------------------------------
       - name: Run DBT tests (dbt test)
         id: dbt-test
         working-directory: ./dbt
@@ -106,9 +88,6 @@ jobs:
           dbt test --target $DBT_TARGET
           echo "dbt_test_status=success" >> $GITHUB_OUTPUT
 
-      # -------------------------------------------------------------------
-      # Post-deployment health check
-      # -------------------------------------------------------------------
       - name: Post-deployment health check
         id: health-check
         working-directory: ./dbt
@@ -119,9 +98,6 @@ jobs:
           dbt test --target $DBT_TARGET --select "not_null unique" || true
           echo "Health check completed."
 
-      # -------------------------------------------------------------------
-      # Generate DBT documentation
-      # -------------------------------------------------------------------
       - name: Generate DBT documentation
         id: docs
         working-directory: ./dbt
@@ -131,9 +107,6 @@ jobs:
           dbt docs generate --target $DBT_TARGET
           echo "DBT documentation generated."
 
-      # -------------------------------------------------------------------
-      # Deployment notification
-      # -------------------------------------------------------------------
       - name: Notify deployment result
         id: notify
         if: always()
@@ -164,7 +137,6 @@ jobs:
 
           echo "========================================"
 
-          # Ghi log triển khai vào artifacts
           mkdir -p deployment-logs
           {
             echo "STATUS=$STATUS"
