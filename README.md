@@ -1,39 +1,37 @@
 # dbt-airflow-dataops
 
-DataOps Pipeline - Dự án nhóm môn Data Engineering / DataOps (học kỳ cuối năm).
+# DataOps Project - Data Engineering / DataOps
 
-Pipeline tự động trích xuất dữ liệu từ **SQL Server (AdventureWorks 2014)**, biến đổi bằng **DBT** theo kiến trúc Medallion (Bronze → Silver → Gold), điều phối bởi **Apache Airflow**, và tự động hóa triển khai bằng **GitHub Actions CI/CD**.
-
-> ⚠️ Lưu ý: Đây là repo làm một cá nhân (solo) để hoàn thành bài tập nhóm. Docker infrastructure được cung cấp sẵn trong repository, trọng điểm là xây dựng mô hình DBT, kiểm tra tự động, điều phối Airflow và CI/CD.
+An automated DataOps pipeline that extracts data from **SQL Server (AdventureWorks 2014)**, transforms it using **DBT** following the Medallion Architecture (Bronze → Silver → Gold), orchestrates it via **Apache Airflow**, and automates deployment with **GitHub Actions CI/CD**.
 
 ---
 
-## 📑 Mục lục
+## 📑 Table of Contents
 
-- [Giới thiệu](#giới-thiệu)
-
-- [Kiến trúc hệ thống](#kiến-trúc-hệ-thống)
-- [Cấu trúc thư mục](#cấu-trúc-thư-mục)
-- [Mô hình DBT (Bronze / Silver / Gold)](#mô-hình-dbt-bronze--silver--gold)
-- [Kiểm tra tự động (Testing)](#kiểm-tra-tự-động-testing)
-- [Điều phối Airflow](#điều-phối-airflow)
+- [Introduction](#introduction)
+- [System Architecture](#system-architecture)
+- [Directory Structure](#directory-structure)
+- [DBT Models (Bronze / Silver / Gold)](#dbt-models-bronze--silver--gold)
+- [Automated Testing](#automated-testing)
+- [Airflow Orchestration](#airflow-orchestration)
 - [CI/CD GitHub Actions](#cicd-github-actions)
-- [Hướng dẫn cài đặt (Setup)](#hướng-dẫn-cài-đặt-setup)
-- [Chạy pipeline cục bộ](#chạy-pipeline-cục-bộ)
-- [Triển khai & Rollback](#triển-khai--rollback)
-- [Giám sát & logs](#giám-sát--logs)
-- [Hướng dẫn đóng góp (Contributing)](#hướng-dẫn-đóng-góp-contributing)
-- [Giấy phép](#giấy-php)
+- [Setup Guide](#setup-guide)
+- [Run Pipeline Locally](#run-pipeline-locally)
+- [Deployment & Rollback](#deployment--rollback)
+- [Monitoring & Logs](#monitoring--logs)
+- [Contributing](#contributing)
+- [License](#license)
 
 ---
 
-## 🎯 Giới thiệu
+## 🎯 Introduction
 
-Dự án xây dựng một Data Pipeline hoàn chỉnh áp dụng các nguyên tắc **DataOps**: tự động hóa, kiểm tra chất lượng dữ liệu, theo dõi vàtriển khai liên tục (CI/CD).
+This project builds a complete Data Pipeline applying **DataOps** principles: automation, data quality testing, observability, and Continuous Integration/Continuous Deployment (CI/CD).
 
-**Dữ liệu nguồn:** SQL Server - Cơ sở dữ liệu mẫu **AdventureWorks 2014** (bảng Sales, Production, Person).
+**Data Source:** SQL Server - Sample database **AdventureWorks 2014** (Sales, Production, Person tables).
 
-**Luồng dữ liệu:**
+**Data Flow:**
+
 ```
 SQL Server (AdventureWorks)
         │
@@ -44,213 +42,207 @@ SQL Server (AdventureWorks)
 └─────────────────┘      └─────────────────┘      └─────────────────┘
          │                                                 │
          ▼                                                 ▼
-dbt source freshness                              Báo cáo / phân tích 
+dbt source freshness                              Reporting / Analytics
 ```
 
 ---
 
-## 🏗 Kiến trúc hệ thống
+## 🏗 System Architecture
 
-Xem chi tiết tại [docs/architecture.md](docs/architecture.md).
+See details at [docs/architecture.md](docs/architecture.md).
 
-### Tóm tắt luồng dữ liệu
-1. **SQL Server** lưu dữ liệu thô AdventureWorks 2014.
-2. **DBT Bronze** tạo view từ các bảng nguồn (`source()`).
-3. **DBT Silver** làm sạch, chuẩn hóa, tính toán các trường bổ sung (`ref()` từ Bronze).
-4. **DBT Gold** tạo các mart tổng hợp chỉ số KPI (`ref()` từ Silver).
-5. **Airflow** điều phối thứ tự chạy Bronze → Silver → Gold, kiểm tra tươi mới nguồn, thông báo lỗi.
-6. **GitHub Actions** tự động chạy kiểm tra trên PR và triển khai khi merge.
+### Data Flow Summary
 
----
+1. **SQL Server** stores raw AdventureWorks 2014 data.
+2. **DBT Bronze** creates views from source tables (`source()`).
+3. **DBT Silver** cleans, standardizes, and computes additional fields (`ref()` from Bronze).
+4. **DBT Gold** creates analytics-ready KPI marts (`ref()` from Silver).
+5. **Airflow** orchestrates the execution order Bronze → Silver → Gold, checks source freshness, and notifies on failure.
+6. **GitHub Actions** automatically runs tests on PR and deploys on merge.
 
-## 📂 Cấu trúc thư mục
+## 📂 Directory Structure
 
 ```
 dbt_airflow_project/
 ├── .github/
 │   └── workflows/
-│       ├── ci.yml          # Continuous Integration (chạy trên PR)
-│       └── deploy.yml      # Continuous Deployment (chạy trên merge develop/main)
+│       ├── ci.yml          # Continuous Integration (runs on PR)
+│       └── deploy.yml      # Continuous Deployment (runs on merge to develop/main)
 ├── dbt/
-│   ├── dbt_project.yml     # Cấu hình dự án DBT
-│   ├── profiles.yml        # Kết nối SQL Server (dev & prod)
-│   ├── packages.yml        # Gói DBT (dbt-utils)
+│   ├── dbt_project.yml     # DBT project configuration
+│   ├── profiles.yml        # SQL Server connection (dev & prod)
+│   ├── packages.yml        # DBT packages (dbt-utils)
 │   ├── macros/
-│   │   ├── tests/          # Các kiểm tra tùy chỉnh (generic tests)
+│   │   ├── tests/          # Custom generic tests
 │   │   └── generate_schema_name.sql
 │   └── models/
-│       ├── sources.yml     # Định nghĩa nguồn dữ liệu + freshness
-│       ├── bronze/         # Mô hình thô (view)
-│       ├── silver/         # Biến đổi kinh doanh (table)
-│       └── gold/           # Mart phân tích (table)
+│       ├── sources.yml     # Source definitions + freshness
+│       ├── bronze/         # Raw models (view)
+│       ├── silver/         # Business transformation models (table)
+│       └── gold/           # Analytics mart models (table)
 ├── airflow/
 │   ├── dags/
-│   │   └── dbt_dag.py      # DAG điều phối DBT
+│   │   └── dbt_dag.py      # DAG orchestrating DBT
 │   ├── Dockerfile
 │   └── requirements.txt
 ├── sqlserver/
 │   ├── Dockerfile
-│   └── backup/             # Sao lưu AdventureWorks 2014
+│   └── backup/             # AdventureWorks 2014 backup
 ├── docs/
-│   ├── architecture.md     # Kiến trúc hệ thống (mermaid)
-│   └── deployment_runbook.md # Hướng dẫn triển khai
-├── docker-compose.yml      # Khởi động tất cả dịch vụ
-├── README.md               # Tài liệu dự án (file này)
+│   ├── architecture.md     # System architecture (mermaid)
+│   └── deployment_runbook.md # Deployment runbook
+├── docker-compose.yml      # Start all services
+├── README.md               # Project documentation (this file)
 └── .gitignore
-
-## 📊 Mô hình DBT (Bronze / Silver / Gold)
-
-### Bronze Layer (Raw ingestion) - schema: `bronze`, materialized: view
-Lấy ít nhất 3 bảng nguồn từ AdventureWorks và thực hiện làm sạch cơ bản.
-
-| Mô hình | Nguồn | Mô tả |
-|---------|-------|-------|
-| `brnz_sales_orders` | Sales.SalesOrderHeader + Sales.SalesOrderDetail | Kết hợp header và chi tiết đơn hàng |
-| `brnz_customers` | Sales.Customer + Person.Person | Thông tin khách hàng kèm người liên hệ |
-| `brnz_products` | Production.Product + Production.ProductSubcategory | Thông tin sản phẩm kèm nhóm con |
-
-### Silver Layer (Business transformation) - schema: `silver`, materialized: table
-| Mô hình | Mô tả |
-|---------|-------|
-| `slvr_sales_orders` | Làm sạch đơn hàng, tính `gross_amount`, `order_channel`, lọc dữ liệu hợp lệ |
-| `slvr_customers` | Chuẩn hóa tên, tạo `full_name` |
-| `slvr_products` | Chuẩn hóa màu sắc/cỡ, tạo cờ `is_discontinued` |
-
-### Gold Layer (Analytics-ready) - schema: `gold`, materialized: table
-| Mô hình | Mô tả |
-|---------|-------|
-| `gld_sales_summary` | Tổng kết doanh thu theo ngày (đơn hàng, khách hàng, doanh thu) |
-| `gld_customer_metrics` | Chỉ số KPI theo khách hàng (tổng đơn, doanh thu, giá trị đơn trung bình) |
-| `gld_product_performance` | Hiệu suất và lợi nhuận theo sản phẩm |
-
-Mọi mô hình đều được ghi chú cột trong file `schema.yml` tương ứng của từng lớp.
+```
 
 ---
 
-## 🧪 Kiểm tra tự động (Testing)
+## 📊 DBT Models (Bronze / Silver / Gold)
 
-### Kiểm tra lược đồ (Schema tests)
-- `not_null` cho khóa chính
-- `unique` cho mã nhận dạng
-- `relationships` cho khóa ngoại
-- `accepted_values` cho các giá trị cho phép (ví dụ: status, online_order_flag)
+### Bronze Layer (Raw ingestion) - schema: `bronze`, materialized: view
 
-### Kiểm tra tùy chỉnh (Custom generic tests)
-Trong `dbt/macros/tests/`:
+Extracts at least 3 source tables from AdventureWorks and performs basic cleaning.
+
+| Model | Source | Description |
+|-------|--------|-------------|
+| `brnz_sales_orders` | Sales.SalesOrderHeader + Sales.SalesOrderDetail | Combines order header and detail lines |
+| `brnz_customers` | Sales.Customer + Person.Person | Customer information with person details |
+| `brnz_products` | Production.Product + Production.ProductSubcategory | Product information with subcategory |
+
+### Silver Layer (Business transformation) - schema: `silver`, materialized: table
+
+| Model | Description |
+|-------|-------------|
+| `slvr_sales_orders` | Cleans orders, computes `gross_amount`, `order_channel`, filters valid data |
+| `slvr_customers` | Standardizes names, creates `full_name` |
+| `slvr_products` | Standardizes color/size, creates `is_discontinued` flag |
+
+### Gold Layer (Analytics-ready) - schema: `gold`, materialized: table
+
+| Model | Description |
+|-------|-------------|
+| `gld_sales_summary` | Daily sales summary (orders, customers, revenue) |
+| `gld_customer_metrics` | Customer KPI metrics (total orders, revenue, avg order value) |
+| `gld_product_performance` | Product performance and profitability metrics |
+
+All models are documented with column descriptions in the corresponding `schema.yml` files for each layer.
+
+
+---
+
+## 🧪 Automated Testing
+
+### Schema Tests
+- `not_null` on primary keys
+- `unique` on identifiers
+- `relationships` on foreign keys
+- `accepted_values` for allowed values (e.g., status, online_order_flag)
+
+### Custom Generic Tests
+Located in `dbt/macros/tests/`:
 - `expect_column_values_to_be_positive.sql`
 - `expect_column_values_to_be_in_date_range.sql`
 - `expect_column_values_to_match_regex.sql`
 
-### Kiểm tra tươi mới nguồn (Source freshness)
-Đã cấu hình cho tất cả nguồn (`warn_after: 24h`, `error_after: 48h`).
+### Source Freshness
+Configured for all sources (`warn_after: 24h`, `error_after: 48h`).
 
-Chạy kiểm tra cục bộ:
+Run tests locally:
 ```powershell
 cd dbt
 dbt test --target dev
 ```
 
+---
 
-## ⚙ Điều phối Airflow
+## ⚙ Airflow Orchestration
 
-DAG `dbt_dataops_pipeline` trong `airflow/dags/dbt_dag.py`:
+DAG `dbt_dataops_pipeline` in `airflow/dags/dbt_dag.py`:
 
-- Chạy theo lịch `@daily`.
-- Thứ tự: `start` → **Bronze (run + test)** → **Silver (run + test)** → **Gold (run + test)** → `end`.
-- Kiểm tra tươi mới nguồn (`dbt source freshness`) chạy song song.
-- Xử lý lỗi và retry (2 lần, mỗi lần cách 5 phút).
-- Thông báo khi thất bại (`notify_pipeline_failure`).
+- Runs on schedule `@daily`.
+- Order: `start` → **Bronze (run + test)** → **Silver (run + test)** → **Gold (run + test)** → `end`.
+- Source freshness (`dbt source freshness`) runs in parallel.
+- Error handling and retries (2 retries, 5-minute delay).
+- Failure notification (`notify_pipeline_failure`).
 
-Truy cập Airflow UI: `http://localhost:8080` (admin / admin).
+Access Airflow UI: `http://localhost:8080` (admin / admin).
 
 ---
 
 ## 🔄 CI/CD GitHub Actions
 
-### CI (`ci.yml`) - chạy trên Pull Request
-- Kiểm tra tiêu đề PR (Conventional Commits), kích thước file, xung đột.
-- `dbt compile` (kiểm tra mô hình biên dịch được).
-- `dbt test` (kiểm tra chất lượng dữ liệu).
-- Lint Python (`flake8`, `black`) và SQL (`sqlfluff`).
-- Tạo tài liệu tự động (`dbt docs generate`).
+### CI (`ci.yml`) - runs on Pull Request
+- Validates PR title (Conventional Commits), file size, merge conflicts.
+- `dbt compile` (validates model compilation).
+- `dbt test` (validates data quality).
+- Python lint (`flake8`, `black`) and SQL lint (`sqlfluff`).
+- Auto-generates documentation (`dbt docs generate`).
 
-### CD (`deploy.yml`) - chạy khi merge
-Kích hoạt trên push vào `develop` (dev) hoặc `main` (prod):
-1. Xác định môi trường + target DBT.
+### CD (`deploy.yml`) - runs on merge
+Triggered on push to `develop` (dev) or `main` (prod):
+1. Determines environment + DBT target.
 2. Pre-deployment validation (`dbt deps` + `dbt compile`).
 3. `dbt run --target <dev|prod>`.
 4. `dbt test --target <dev|prod>`.
-5. Kiểm tra sức khỏe sau khi triển khai.
-6. Tạo tài liệu DBT.
-7. Thông báo kết quả + lưu log triển khai.
+5. Post-deployment health check.
+6. Generates DBT documentation.
+7. Notifies result + stores deployment logs.
 
-### Badge trạng thái triển khai
+### Deployment Status Badges
 
 ```markdown
 ![CD Deploy](https://github.com/th2912/dbt-airflow-dataops/actions/workflows/deploy.yml/badge.svg)
 ![CI Pipeline](https://github.com/th2912/dbt-airflow-dataops/actions/workflows/ci.yml/badge.svg)
 ```
 
+
 ---
 
-## 🚀 Hướng dẫn cài đặt (Setup)
+## 🚀 Setup Guide
 
-### Yêu cầu
-- Docker Desktop (WSL2 backend) trên Windows 10/11.
+### Requirements
+- Docker Desktop (WSL2 backend) on Windows 10/11.
 - Git.
 
-### Bước 1: Clone repository
+### Step 1: Clone Repository
 ```powershell
 git clone https://github.com/th2912/dbt-airflow-dataops.git
 cd dbt-airflow-dataops
 ```
 
-### Bước 2: Khởi động dịch vụ
+### Step 2: Start Services
 ```powershell
 docker-compose up -d
 ```
 
-Dịch vụ sẽ chạy:
-- SQL Server (cổng 1433)
-- PostgreSQL cho Airflow
-- Airflow Webserver (cổng 8080)
+Services will run:
+- SQL Server (port 1433)
+- PostgreSQL for Airflow
+- Airflow Webserver (port 8080)
 - Airflow Scheduler
 - DBT container
 
-### Bước 3: Khôi phục dữ liệu AdventureWorks 2014
-Sao lưu nằm trong `sqlserver/backup/`. Khôi phục vào SQL Server theo hướng dẫn trong `sqlserver/restore_db.sh` hoặc sử dụng SQL Server Management Studio / VS Code mssql extension.
+### Step 3: Restore AdventureWorks 2014 Data
+Backup files are in `sqlserver/backup/`. Restore to SQL Server following instructions in `sqlserver/restore_db.sh` or using SQL Server Management Studio / VS Code mssql extension.
 
-### Bước 4: Cấu hình DBT
-Chỉnh sửa `dbt/profiles.yml` nếu cần (server, user, password, database). Mặc định đã trỏ đến container `sqlserver` trong mạng Docker.
+### Step 4: Configure DBT
+Edit `dbt/profiles.yml` if needed (server, user, password, database). By default it points to the `sqlserver` container in the Docker network.
 
+---
 
-## 🖥 Chạy pipeline cục bộ
+## 🖥 Run Pipeline Locally
 
 ```powershell
-cd dbt
-
-# Cài đặt gói phụ thuộc
 dbt deps
-
-# Kiểm tra mô hình compile được
 dbt compile --target dev
 
-# Chạy toàn bộ mô hình (Bronze → Silver → Gold)
 dbt run --target dev
-
-# Chạy kiểm tra chất lượng dữ liệu
 dbt test --target dev
 
-# Kiểm tra tươi mới nguồn
-dbt source freshness --target dev
-
-# Tạo tài liệu
 dbt docs generate --target dev
 dbt docs serve
-```
 
-Hoặc chạy theo lớp:
-```powershell
 dbt run --select bronze --target dev
 dbt run --select silver --target dev
 dbt run --select gold --target dev
@@ -258,42 +250,39 @@ dbt run --select gold --target dev
 
 ---
 
-## 🚀 Triển khai & Rollback
+## 🚀 Deployment & Rollback
 
-Xem chi tiết tại [docs/deployment_runbook.md](docs/deployment_runbook.md).
+See details at [docs/deployment_runbook.md](docs/deployment_runbook.md).
 
-- Triển khai tự động diễn ra khi merge vào `develop` (dev) hoặc `main` (prod) thông qua GitHub Actions.
-- Nếu thất bại, xem log lỗi trong tab **Actions**, sửa lỗi rồi merge lại.
-- Rollback: revert commit gây lỗi và merge lại, workflow sẽ chạy lại tự động.
-
----
-
-## 📈 Giám sát & logs
-
-- **Airflow UI**: `http://localhost:8080` - theo dõi trạng thái DAG và từng task.
-- **GitHub Actions**: theo dõi CI/CD workflow, xem log từng bước.
-- **DBT logs**: thư mục `dbt/logs/` và `dbt/target/`.
-- **Deployment logs**: lưu trong artifact `deployment-logs-dev` / `deployment-logs-prod` (30 ngày).
+- Deployment runs automatically when merging into `develop` (dev) or `main` (prod) via GitHub Actions.
+- On failure, check error logs in the **Actions** tab, fix the issue, and merge again.
+- Rollback: revert the failing commit and merge again; the workflow will run automatically.
 
 ---
 
-## 🤝 Hướng dẫn đóng góp (Contributing)
+## 📈 Monitoring & Logs
 
-1. Tạo nhánh `feature/<tên>` từ `develop`.
-2. Commit theo Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, ...).
-3. Mở Pull Request nhắm vào `develop`.
-4. Đảm bảo CI workflow đi xanh (compile, test, lint).
-5. Sau khi review, merge vào `develop`. Merge `develop` → `main` để triển khai production.
-
----
-
-## 📄 Giấy phép
-
-Dự án này được thực hiện cho mục đích học tập môn Data Engineering / DataOps.
+- **Airflow UI**: `http://localhost:8080` - monitor DAG status and individual tasks.
+- **GitHub Actions**: monitor CI/CD workflows, view step logs.
+- **DBT logs**: `dbt/logs/` and `dbt/target/` directories.
+- **Deployment logs**: stored in artifacts `deployment-logs-dev` / `deployment-logs-prod` (30 days).
 
 ---
 
-**Tác giả:** Sinh viên cuối năm - Data Engineering / DataOps  
+## 🤝 Contributing
+
+1. Create branch `feature/<name>` from `develop`.
+2. Commit using Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, ...).
+3. Open a Pull Request targeting `develop`.
+4. Ensure CI workflow passes (compile, test, lint).
+5. After review, merge into `develop`. Merge `develop` → `main` to deploy to production.
+
+---
+
+## 📄 License
+
+This project is created for educational purposes for the Advanced DevOps - DataOps course.
+
+**Author:** Phan Việt Thắng - 19127323  
 **Repository:** https://github.com/th2912/dbt-airflow-dataops
 
-```
