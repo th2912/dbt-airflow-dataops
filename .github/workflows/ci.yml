@@ -21,7 +21,7 @@ jobs:
   # 1. PR validation: tiêu đề PR, kích thước file, xung đột hợp nhất (chỉ PR)
   # ---------------------------------------------------------------------------
   validate-pr:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     if: github.event_name == 'pull_request'
     steps:
       - name: Checkout code
@@ -75,7 +75,7 @@ jobs:
   # 2. Python linting (flake8 + black) - không cần DB
   # ---------------------------------------------------------------------------
   python-lint:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -101,7 +101,7 @@ jobs:
   # 3. SQL linting (sqlfluff) - không cần DB
   # ---------------------------------------------------------------------------
   sql-lint:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     steps:
       - name: Checkout code
         uses: actions/checkout@v4

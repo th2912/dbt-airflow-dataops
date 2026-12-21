@@ -15,7 +15,7 @@ jobs:
   # Xác định môi trường và target DBT dựa trên nhánh được push
   # ---------------------------------------------------------------------------
   determine-environment:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     outputs:
       environment: ${{ steps.env.outputs.environment }}
       target: ${{ steps.env.outputs.target }}
@@ -38,7 +38,7 @@ jobs:
   # ---------------------------------------------------------------------------
   deploy:
     needs: determine-environment
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     environment: ${{ needs.determine-environment.outputs.environment }}
     steps:
       - name: Checkout code
@@ -55,7 +55,7 @@ jobs:
           sudo apt-get update -y
           sudo apt-get install -y curl gnupg
           curl https://packages.microsoft.com/keys/microsoft.asc | gpg --dearmor | sudo tee /usr/share/keyrings/microsoft-prod.gpg > /dev/null
-          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/microsoft-prod.gpg] https://packages.microsoft.com/ubuntu/24.04/prod ubuntu24 main" | sudo tee /etc/apt/sources.list.d/mssql-release.list
+          echo "deb [arch=amd64 signed-by=/usr/share/keyrings/microsoft-prod.gpg] https://packages.microsoft.com/ubuntu/22.04/prod ubuntu22 main" | sudo tee /etc/apt/sources.list.d/mssql-release.list
           sudo apt-get update -y
           export ACCEPT_EULA=Y
           sudo apt-get install -y msodbcsql17 unixodbc-dev
