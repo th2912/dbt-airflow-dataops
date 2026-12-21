@@ -1,14 +1,10 @@
 name: CD Deploy Pipeline
 
-# Continuous Deployment: chạy tự động khi code được hợp nhất vào develop (dev)
-# hoặc main (prod). Tự động cài đặt dependencies, chạy DBT models và kiểm tra
-# chất lượng dữ liệu. Mô phỏng quá trình continuous deployment thực tế.
-
 on:
   push:
     branches:
-      - develop   # Auto-deploy đến môi trường development
-      - main      # Auto-deploy đến môi trường production
+      - develop
+      - main
 
 concurrency:
   group: deploy-${{ github.ref }}
@@ -30,12 +26,13 @@ jobs:
           if [[ "${{ github.ref }}" == "refs/heads/main" ]]; then
             echo "environment=production" >> $GITHUB_OUTPUT
             echo "target=prod" >> $GITHUB_OUTPUT
-            echo "::notice::Nhánh main được push -> triển khai MÔI TRƯỜNG PRODUCTION (target=prod)"
+            echo "::notice::Nhánh main được push -> PRODUCTION (target=prod)"
           else
             echo "environment=development" >> $GITHUB_OUTPUT
             echo "target=dev" >> $GITHUB_OUTPUT
-            echo "::notice::Nhánh develop được push -> triển khai MÔI TRƯỜNG DEVELOPMENT (target=dev)"
+            echo "::notice::Nhánh develop được push -> DEVELOPMENT (target=dev)"
           fi
+
   # ---------------------------------------------------------------------------
   # Triển khai pipeline (chạy sau khi xác định môi trường)
   # ---------------------------------------------------------------------------
@@ -43,20 +40,26 @@ jobs:
     needs: determine-environment
     runs-on: ubuntu-24.04
     environment: ${{ needs.determine-environment.outputs.environment }}
-    outputs:
-      status: ${{ steps.notify.outputs.status }}
-      target: ${{ needs.determine-environment.outputs.target }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup Python
+      - name: Setup Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
           cache: 'pip'
 
-      - name: Install DBT and SQL Server adapter
+      - name: Install ODBC Driver 17 for SQL Server
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y curl gnupg
+          curl https://packages.microsoft.com/keys/microsoft.asc | sudo apt-key add -
+          curl https://packages.microsoft.com/ubuntu/24.04/prod.list | sudo tee /etc/apt/sources.list.d/mssql-release.list
+          sudo apt-get update -y
+          ACCEPT_EULA=Y sudo apt-get install -y msodbcsql17 unixodbc-dev
+
+      - name: Install dbt and SQL Server adapter
         run: |
           pip install --upgrade pip
           pip install dbt-core==1.8.7 dbt-sqlserver==1.8.7 pyodbc==4.0.39
@@ -67,11 +70,11 @@ jobs:
           dbt_target: ${{ needs.determine-environment.outputs.target }}
           dbt_server: ${{ secrets.DBT_SERVER }}
           dbt_user: ${{ secrets.DBT_USER }}
-          dbt_password: ${{ secrets.DBT_PASSWORD }}
+          dbt_password: ${{ secrets.DBT_PASSWRD }}
           dbt_database: ${{ secrets.DBT_DATABASE }}
 
       # -------------------------------------------------------------------
-      # Pre-deployment validation: cài đặt dependencies + compile models
+      # Pre-deployment validation: dependencies + compile
       # -------------------------------------------------------------------
       - name: Pre-deployment validation (dbt deps + compile)
         id: pre-deploy
@@ -95,7 +98,6 @@ jobs:
         run: |
           echo "Running DBT models on target=$DBT_TARGET"
           dbt run --target $DBT_TARGET
-          echo "dbt_run_status=success" >> $GITHUB_OUTPUT
 
       # -------------------------------------------------------------------
       # Run DBT tests (data quality)
@@ -108,7 +110,6 @@ jobs:
         run: |
           echo "Running DBT data quality tests on target=$DBT_TARGET"
           dbt test --target $DBT_TARGET
-          echo "dbt_test_status=success" >> $GITHUB_OUTPUT
 
       # -------------------------------------------------------------------
       # Post-deployment health check
@@ -151,24 +152,18 @@ jobs:
 
           if [ "${{ job.status }}" = "success" ]; then
             STATUS="success"
-            echo "🚀 Deployment to $ENVIRONMENT ($TARGET) completed successfully!"
+            echo "Deployment to $ENVIRONMENT ($TARGET) completed successfully."
             echo "Commit: $COMMIT"
-            echo "Author: $AUTHOR"
-            echo "Run ID: $RUN_ID"
-            echo "View run: $RUN_URL"
+            echo "Run URL: $RUN_URL"
           else
             STATUS="failure"
-            echo "🚨 Deployment to $ENVIRONMENT ($TARGET) FAILED!"
+            echo "Deployment to $ENVIRONMENT ($TARGET) FAILED."
             echo "Commit: $COMMIT"
-            echo "Author: $AUTHOR"
-            echo "Run ID: $RUN_ID"
-            echo "View run: $RUN_URL"
+            echo "Run URL: $RUN_URL"
             echo "Please check the failed step above."
           fi
 
           echo "========================================"
-
-          # Ghi log triển khai vào artifacts
           mkdir -p deployment-logs
           {
             echo "STATUS=$STATUS"

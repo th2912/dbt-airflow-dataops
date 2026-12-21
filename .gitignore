@@ -43,3 +43,6 @@ Thumbs.db
 3. DATAOPS_LAB_GUIDE.md
 4. DATAOPS_PROJECT_REQUIREMENTS.md
 dbt_airflow_project/
+
+# Self-hosted GitHub Actions runner (không dùng cho GitHub-hosted actions, không commit)
+actions-runner/

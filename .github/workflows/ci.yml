@@ -11,16 +11,18 @@ on:
       - main
 
   workflow_dispatch:
+
 concurrency:
   group: ci-${{ github.head_ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
   # ---------------------------------------------------------------------------
-  # 1. PR validation: kiểm tra tiêu đề PR, kích thước file, xung đột hợp nhất
+  # 1. PR validation: tiêu đề PR, kích thước file, xung đột hợp nhất
   # ---------------------------------------------------------------------------
   validate-pr:
     runs-on: ubuntu-24.04
+    if: github.event_name == 'pull_request'
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -28,29 +30,25 @@ jobs:
           fetch-depth: 0
 
       - name: Validate PR title (Conventional Commits)
-        if: github.event_name == 'pull_request'
         env:
           PR_TITLE: ${{ github.event.pull_request.title }}
         run: |
           echo "PR title: $PR_TITLE"
-          if ! echo "$PR_TITLE" | grep -qE '^(feat|fix|docs|style|refactor|test|chore|ci|build)(\([^)]+\))?: .+'; then
+          if ! echo "$PR_TITLE" | grep -qE '^(feat|fix|docs|style|refactor|test|chore|ci|build)\([^)]+\): .+'; then
             echo "::error::PR title không tuân theo Conventional Commits."
             exit 1
           fi
 
       - name: Validate file size (50 MB)
-        if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           OVER_LIMIT=0
-
           while IFS= read -r -d '' file; do
             if [ -f "$file" ]; then
               SIZE=$(stat -c%s "$file")
               LIMIT=$((50 * 1024 * 1024))
-
               if [ "$SIZE" -gt "$LIMIT" ]; then
                 echo "::error::File quá lớn: $file ($SIZE bytes)"
                 OVER_LIMIT=1
@@ -60,11 +58,9 @@ jobs:
             git diff --name-only --diff-filter=ACMR \
               "$BASE_SHA...$HEAD_SHA" -z -- . ':(exclude).github/**'
           )
-
           exit "$OVER_LIMIT"
 
       - name: Check merge conflicts
-        if: github.event_name == 'pull_request'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -74,15 +70,10 @@ jobs:
           else
             echo "::warning::Branch chưa cập nhật với base branch."
           fi
-      - name: Check merge conflicts
-        id: conflicts
-        run: |
-          if git merge-base --is-ancestor ${{ github.event.pull_request.base.sha }} ${{ github.event.pull_request.merge_commit_sha }} 2>/dev/null; then
-            echo "Không có xung đột hợp nhất."
-          else
-            echo "::warning::Có thể tồn tại xung đột hợp nhất. Vui lòng rebase/merge nhánh base trước khi review."
-          fi
 
+  # ---------------------------------------------------------------------------
+  # 2. DBT compile (không cần kết nối DB): kiểm tra các model dbt hợp lệ
+  # ---------------------------------------------------------------------------
   dbt-compile:
     needs: validate-pr
     runs-on: ubuntu-24.04
@@ -90,12 +81,21 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup Python
+      - name: Setup Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Install DBT and SQL Server adapter
+      - name: Install ODBC Driver 17 for SQL Server
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y curl gnupg
+          curl https://packages.microsoft.com/keys/microsoft.asc | sudo apt-key add -
+          curl https://packages.microsoft.com/ubuntu/24.04/prod.list | sudo tee /etc/apt/sources.list.d/mssql-release.list
+          sudo apt-get update -y
+          ACCEPT_EULA=Y sudo apt-get install -y msodbcsql17 unixodbc-dev
+
+      - name: Install dbt and SQL Server adapter
         run: |
           pip install --upgrade pip
           pip install dbt-core==1.8.7 dbt-sqlserver==1.8.7 pyodbc==4.0.39
@@ -103,10 +103,10 @@ jobs:
       - name: Create DBT profiles.yml
         uses: ./.github/actions/create-dbt-profiles
         with:
-          dbt_target: ${{ needs.determine-environment.outputs.target }}
+          dbt_target: dev
           dbt_server: ${{ secrets.DBT_SERVER }}
           dbt_user: ${{ secrets.DBT_USER }}
-          dbt_password: ${{ secrets.DBT_PASSWORD }}
+          dbt_password: ${{ secrets.DBT_PASSWRD }}
           dbt_database: ${{ secrets.DBT_DATABASE }}
 
       - name: Install DBT dependencies
@@ -118,27 +118,42 @@ jobs:
         run: dbt compile --target dev
 
   # ---------------------------------------------------------------------------
-  # 3. DBT test: chạy kiểm tra chất lượng dữ liệu trên PR
+  # 3. DBT test: kiểm tra chất lượng dữ liệu (cần kết nối SQL Server AdventureWorks)
   # ---------------------------------------------------------------------------
   dbt-test:
-    needs: validate-pr
+    needs: dbt-compile
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup Python
+      - name: Setup Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Install DBT and SQL Server adapter
+      - name: Install ODBC Driver 17 for SQL Server
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y curl gnupg
+          curl https://packages.microsoft.com/keys/microsoft.asc | sudo apt-key add -
+          curl https://packages.microsoft.com/ubuntu/24.04/prod.list | sudo tee /etc/apt/sources.list.d/mssql-release.list
+          sudo apt-get update -y
+          ACCEPT_EULA=Y sudo apt-get install -y msodbcsql17 unixodbc-dev
+
+      - name: Install dbt and SQL Server adapter
         run: |
           pip install --upgrade pip
           pip install dbt-core==1.8.7 dbt-sqlserver==1.8.7 pyodbc==4.0.39
 
       - name: Create DBT profiles.yml
         uses: ./.github/actions/create-dbt-profiles
+        with:
+          dbt_target: dev
+          dbt_server: ${{ secrets.DBT_SERVER }}
+          dbt_user: ${{ secrets.DBT_USER }}
+          dbt_password: ${{ secrets.DBT_PASSWRD }}
+          dbt_database: ${{ secrets.DBT_DATABASE }}
 
       - name: Install DBT dependencies
         working-directory: ./dbt
@@ -157,7 +172,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup Python
+      - name: Setup Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -168,11 +183,11 @@ jobs:
 
       - name: Run flake8 (Airflow DAGs)
         run: |
-          flake8 airflow/dags/ --max-line-length=120 --ignore=E203,W503 
+          flake8 airflow/dags/ --max-line-length=120 --ignore=E203,W503
 
       - name: Run black check (Airflow DAGs)
         run: |
-          black --check --line-length=120 airflow/dags/ 
+          black --check --line-length=120 airflow/dags/
 
   # ---------------------------------------------------------------------------
   # 5. SQL linting (sqlfluff)
@@ -183,7 +198,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup Python
+      - name: Setup Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -194,10 +209,10 @@ jobs:
 
       - name: Lint SQL files (dbt models)
         run: |
-          sqlfluff lint dbt/models/ --dialect tsql 
+          sqlfluff lint dbt/models/ --dialect tsql
 
   # ---------------------------------------------------------------------------
-  # 6. Automated documentation generation (dbt docs generate)
+  # 6. DBT docs generate (sau compile + test)
   # ---------------------------------------------------------------------------
   dbt-docs:
     needs: [dbt-compile, dbt-test]
@@ -206,18 +221,33 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup Python
+      - name: Setup Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Install DBT and SQL Server adapter
+      - name: Install ODBC Driver 17 for SQL Server
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y curl gnupg
+          curl https://packages.microsoft.com/keys/microsoft.asc | sudo apt-key add -
+          curl https://packages.microsoft.com/ubuntu/24.04/prod.list | sudo tee /etc/apt/sources.list.d/mssql-release.list
+          sudo apt-get update -y
+          ACCEPT_EULA=Y sudo apt-get install -y msodbcsql17 unixodbc-dev
+
+      - name: Install dbt and SQL Server adapter
         run: |
           pip install --upgrade pip
           pip install dbt-core==1.8.7 dbt-sqlserver==1.8.7 pyodbc==4.0.39
 
       - name: Create DBT profiles.yml
         uses: ./.github/actions/create-dbt-profiles
+        with:
+          dbt_target: dev
+          dbt_server: ${{ secrets.DBT_SERVER }}
+          dbt_user: ${{ secrets.DBT_USER }}
+          dbt_password: ${{ secrets.DBT_PASSWRD }}
+          dbt_database: ${{ secrets.DBT_DATABASE }}
 
       - name: Install DBT dependencies
         working-directory: ./dbt
