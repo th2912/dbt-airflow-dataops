@@ -1,28 +1,28 @@
 with sales_order_header as (
     select
-        SalesOrderID as sales_order_id,
-        OrderDate as order_date,
-        DueDate as due_date,
-        ShipDate as ship_date,
-        Status as status,
-        OnlineOrderFlag as online_order_flag,
-        SalesOrderNumber as sales_order_number,
-        PurchaseOrderNumber as purchase_order_number,
-        CustomerID as customer_id,
-        SalesPersonID as sales_person_id,
-        TerritoryID as territory_id
+        salesorderid as sales_order_id,
+        orderdate as order_date,
+        duedate as due_date,
+        shipdate as ship_date,
+        status,
+        onlineorderflag as online_order_flag,
+        salesordernumber as sales_order_number,
+        purchaseordernumber as purchase_order_number,
+        customerid as customer_id,
+        salespersonid as sales_person_id,
+        territoryid as territory_id
     from {{ source('adventureworks', 'SalesOrderHeader') }}
 ),
 
 sales_order_detail as (
     select
-        SalesOrderDetailID as order_detail_id,
-        SalesOrderID as sales_order_id,
-        ProductID as product_id,
-        OrderQty as order_qty,
-        UnitPrice as unit_price,
-        UnitPriceDiscount as unit_price_discount,
-        LineTotal as line_total
+        salesorderdetailid as order_detail_id,
+        salesorderid as sales_order_id,
+        productid as product_id,
+        orderqty as order_qty,
+        unitprice as unit_price,
+        unitpricediscount as unit_price_discount,
+        linetotal as line_total
     from {{ source('adventureworks', 'SalesOrderDetail') }}
 )
 
@@ -44,6 +44,6 @@ select
     d.unit_price,
     d.unit_price_discount,
     d.line_total
-from sales_order_header h
-left join sales_order_detail d
-    on h.sales_order_id = d.sales_order_id 
+from sales_order_header as h
+left join sales_order_detail as d
+    on h.sales_order_id = d.sales_order_id

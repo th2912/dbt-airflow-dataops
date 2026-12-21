@@ -18,24 +18,24 @@ from airflow.utils.trigger_rule import TriggerRule
 
 # Default arguments for all tasks
 default_args = {
-    'owner': 'data-eng-team',
-    'depends_on_past': False,
-    'email_on_failure': False,
-    'email_on_retry': False,
-    'retries': 2,
-    'retry_delay': timedelta(minutes=5),
-    'execution_timeout': timedelta(minutes=30),
+    "owner": "data-eng-team",
+    "depends_on_past": False,
+    "email_on_failure": False,
+    "email_on_retry": False,
+    "retries": 2,
+    "retry_delay": timedelta(minutes=5),
+    "execution_timeout": timedelta(minutes=30),
 }
 
 # DAG definition
 dag = DAG(
-    'dbt_dataops_pipeline',
+    "dbt_dataops_pipeline",
     default_args=default_args,
-    description='DBT DataOps Pipeline: Bronze -> Silver -> Gold with data quality tests',
-    schedule_interval='@daily',
+    description="DBT DataOps Pipeline: Bronze -> Silver -> Gold with data quality tests",
+    schedule_interval="@daily",
     start_date=datetime(2024, 1, 1),
     catchup=False,
-    tags=['dbt', 'sqlserver', 'dataops', 'medallion'],
+    tags=["dbt", "sqlserver", "dataops", "medallion"],
     doc_md=__doc__,
 )
 
@@ -43,7 +43,7 @@ dag = DAG(
 # Start / End placeholder tasks
 # ---------------------------------------------------------------------------
 start_pipeline = EmptyOperator(
-    task_id='start_pipeline',
+    task_id="start_pipeline",
     dag=dag,
     doc_md="""# Pipeline Start
 
@@ -52,7 +52,7 @@ Marks the beginning of the DBT DataOps pipeline execution.
 )
 
 end_pipeline = EmptyOperator(
-    task_id='end_pipeline',
+    task_id="end_pipeline",
     dag=dag,
     trigger_rule=TriggerRule.ALL_SUCCESS,
     doc_md="""# Pipeline End
@@ -65,8 +65,8 @@ Marks the successful completion of all DBT models and tests.
 # Bronze layer tasks
 # ---------------------------------------------------------------------------
 dbt_run_bronze = BashOperator(
-    task_id='dbt_run_bronze',
-    bash_command='cd /opt/airflow/dbt && dbt run --select bronze --profiles-dir .',
+    task_id="dbt_run_bronze",
+    bash_command="cd /opt/airflow/dbt && dbt run --select bronze --profiles-dir .",
     dag=dag,
     doc_md="""# Bronze Layer - Run
 
@@ -76,8 +76,8 @@ Models are materialized as views against AdventureWorks source tables.
 )
 
 dbt_test_bronze = BashOperator(
-    task_id='dbt_test_bronze',
-    bash_command='cd /opt/airflow/dbt && dbt test --select bronze --profiles-dir .',
+    task_id="dbt_test_bronze",
+    bash_command="cd /opt/airflow/dbt && dbt test --select bronze --profiles-dir .",
     dag=dag,
     doc_md="""# Bronze Layer - Tests
 
@@ -91,8 +91,8 @@ and custom tests (positive values, etc.).
 # Silver layer tasks
 # ---------------------------------------------------------------------------
 dbt_run_silver = BashOperator(
-    task_id='dbt_run_silver',
-    bash_command='cd /opt/airflow/dbt && dbt run --select silver --profiles-dir .',
+    task_id="dbt_run_silver",
+    bash_command="cd /opt/airflow/dbt && dbt run --select silver --profiles-dir .",
     dag=dag,
     doc_md="""# Silver Layer - Run
 
@@ -103,8 +103,8 @@ and standardization.
 )
 
 dbt_test_silver = BashOperator(
-    task_id='dbt_test_silver',
-    bash_command='cd /opt/airflow/dbt && dbt test --select silver --profiles-dir .',
+    task_id="dbt_test_silver",
+    bash_command="cd /opt/airflow/dbt && dbt test --select silver --profiles-dir .",
     dag=dag,
     doc_md="""# Silver Layer - Tests
 
@@ -118,8 +118,8 @@ and custom tests.
 # Gold layer tasks
 # ---------------------------------------------------------------------------
 dbt_run_gold = BashOperator(
-    task_id='dbt_run_gold',
-    bash_command='cd /opt/airflow/dbt && dbt run --select gold --profiles-dir .',
+    task_id="dbt_run_gold",
+    bash_command="cd /opt/airflow/dbt && dbt run --select gold --profiles-dir .",
     dag=dag,
     doc_md="""# Gold Layer - Run
 
@@ -129,8 +129,8 @@ Creates business-ready mart models with aggregations and metrics.
 )
 
 dbt_test_gold = BashOperator(
-    task_id='dbt_test_gold',
-    bash_command='cd /opt/airflow/dbt && dbt test --select gold --profiles-dir .',
+    task_id="dbt_test_gold",
+    bash_command="cd /opt/airflow/dbt && dbt test --select gold --profiles-dir .",
     dag=dag,
     doc_md="""# Gold Layer - Tests
 
@@ -143,8 +143,8 @@ Includes not_null, unique, accepted_values, and custom tests.
 # Freshness check task
 # ---------------------------------------------------------------------------
 dbt_snapshot_freshness = BashOperator(
-    task_id='dbt_source_freshness',
-    bash_command='cd /opt/airflow/dbt && dbt source freshness --profiles-dir .',
+    task_id="dbt_source_freshness",
+    bash_command="cd /opt/airflow/dbt && dbt source freshness --profiles-dir .",
     dag=dag,
     doc_md="""# Source Freshness Check
 
@@ -158,7 +158,7 @@ all AdventureWorks sources.
 # Failure notification task
 # ---------------------------------------------------------------------------
 notify_failure = BashOperator(
-    task_id='notify_pipeline_failure',
+    task_id="notify_pipeline_failure",
     bash_command="""
     echo "ALERT: DBT DataOps pipeline failed"
     echo "DAG: {{ dag.dag_id }}"

@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   # ---------------------------------------------------------------------------
-  # 1. PR validation: tiêu đề PR, kích thước file, xung đột hợp nhất
+  # 1. PR validation: tiêu đề PR, kích thước file, xung đột hợp nhất (chỉ PR)
   # ---------------------------------------------------------------------------
   validate-pr:
     runs-on: ubuntu-24.04
@@ -72,99 +72,7 @@ jobs:
           fi
 
   # ---------------------------------------------------------------------------
-  # 2. DBT compile (không cần kết nối DB): kiểm tra các model dbt hợp lệ
-  # ---------------------------------------------------------------------------
-  dbt-compile:
-    needs: validate-pr
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Python 3.11
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Install ODBC Driver 17 for SQL Server
-        run: |
-          sudo apt-get update -y
-          sudo apt-get install -y curl gnupg
-          curl https://packages.microsoft.com/keys/microsoft.asc | sudo apt-key add -
-          curl https://packages.microsoft.com/ubuntu/24.04/prod.list | sudo tee /etc/apt/sources.list.d/mssql-release.list
-          sudo apt-get update -y
-          ACCEPT_EULA=Y sudo apt-get install -y msodbcsql17 unixodbc-dev
-
-      - name: Install dbt and SQL Server adapter
-        run: |
-          pip install --upgrade pip
-          pip install dbt-core==1.8.7 dbt-sqlserver==1.8.7 pyodbc==4.0.39
-
-      - name: Create DBT profiles.yml
-        uses: ./.github/actions/create-dbt-profiles
-        with:
-          dbt_target: dev
-          dbt_server: ${{ secrets.DBT_SERVER }}
-          dbt_user: ${{ secrets.DBT_USER }}
-          dbt_password: ${{ secrets.DBT_PASSWRD }}
-          dbt_database: ${{ secrets.DBT_DATABASE }}
-
-      - name: Install DBT dependencies
-        working-directory: ./dbt
-        run: dbt deps
-
-      - name: Compile DBT models
-        working-directory: ./dbt
-        run: dbt compile --target dev
-
-  # ---------------------------------------------------------------------------
-  # 3. DBT test: kiểm tra chất lượng dữ liệu (cần kết nối SQL Server AdventureWorks)
-  # ---------------------------------------------------------------------------
-  dbt-test:
-    needs: dbt-compile
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Python 3.11
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Install ODBC Driver 17 for SQL Server
-        run: |
-          sudo apt-get update -y
-          sudo apt-get install -y curl gnupg
-          curl https://packages.microsoft.com/keys/microsoft.asc | sudo apt-key add -
-          curl https://packages.microsoft.com/ubuntu/24.04/prod.list | sudo tee /etc/apt/sources.list.d/mssql-release.list
-          sudo apt-get update -y
-          ACCEPT_EULA=Y sudo apt-get install -y msodbcsql17 unixodbc-dev
-
-      - name: Install dbt and SQL Server adapter
-        run: |
-          pip install --upgrade pip
-          pip install dbt-core==1.8.7 dbt-sqlserver==1.8.7 pyodbc==4.0.39
-
-      - name: Create DBT profiles.yml
-        uses: ./.github/actions/create-dbt-profiles
-        with:
-          dbt_target: dev
-          dbt_server: ${{ secrets.DBT_SERVER }}
-          dbt_user: ${{ secrets.DBT_USER }}
-          dbt_password: ${{ secrets.DBT_PASSWRD }}
-          dbt_database: ${{ secrets.DBT_DATABASE }}
-
-      - name: Install DBT dependencies
-        working-directory: ./dbt
-        run: dbt deps
-
-      - name: Run DBT data quality tests
-        working-directory: ./dbt
-        run: dbt test --target dev
-
-  # ---------------------------------------------------------------------------
-  # 4. Python linting (flake8 + black)
+  # 2. Python linting (flake8 + black)
   # ---------------------------------------------------------------------------
   python-lint:
     runs-on: ubuntu-24.04
@@ -190,7 +98,7 @@ jobs:
           black --check --line-length=120 airflow/dags/
 
   # ---------------------------------------------------------------------------
-  # 5. SQL linting (sqlfluff)
+  # 3. SQL linting (sqlfluff)
   # ---------------------------------------------------------------------------
   sql-lint:
     runs-on: ubuntu-24.04
@@ -212,10 +120,9 @@ jobs:
           sqlfluff lint dbt/models/ --dialect tsql
 
   # ---------------------------------------------------------------------------
-  # 6. DBT docs generate (sau compile + test)
+  # 4. DBT compile (không kết nối DB): kiểm tra model dbt hợp lệ
   # ---------------------------------------------------------------------------
-  dbt-docs:
-    needs: [dbt-compile, dbt-test]
+  dbt-compile:
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout code
@@ -226,14 +133,42 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install ODBC Driver 17 for SQL Server
+      - name: Install dbt and SQL Server adapter
         run: |
-          sudo apt-get update -y
-          sudo apt-get install -y curl gnupg
-          curl https://packages.microsoft.com/keys/microsoft.asc | sudo apt-key add -
-          curl https://packages.microsoft.com/ubuntu/24.04/prod.list | sudo tee /etc/apt/sources.list.d/mssql-release.list
-          sudo apt-get update -y
-          ACCEPT_EULA=Y sudo apt-get install -y msodbcsql17 unixodbc-dev
+          pip install --upgrade pip
+          pip install dbt-core==1.8.7 dbt-sqlserver==1.8.7 pyodbc==4.0.39
+
+      - name: Create DBT profiles.yml
+        uses: ./.github/actions/create-dbt-profiles
+        with:
+          dbt_target: dev
+          dbt_server: ${{ secrets.DBT_SERVER }}
+          dbt_user: ${{ secrets.DBT_USER }}
+          dbt_password: ${{ secrets.DBT_PASSWRD }}
+          dbt_database: ${{ secrets.DBT_DATABASE }}
+
+      - name: Install DBT dependencies
+        working-directory: ./dbt
+        run: dbt deps
+
+      - name: Compile DBT models
+        working-directory: ./dbt
+        run: dbt compile --target dev
+
+  # ---------------------------------------------------------------------------
+  # 5. DBT docs generate (sau compile; không kết nối DB)
+  # ---------------------------------------------------------------------------
+  dbt-docs:
+    needs: dbt-compile
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
 
       - name: Install dbt and SQL Server adapter
         run: |

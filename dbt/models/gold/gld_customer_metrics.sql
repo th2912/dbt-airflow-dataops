@@ -26,9 +26,10 @@ customer_sales as (
         sum(s.order_qty) as total_items_purchased,
         min(s.order_date) as first_order_date,
         max(s.order_date) as last_order_date,
-        sum(case when s.has_discount = 1 then 1 else 0 end) as orders_with_discount
-    from customers c
-    inner join sales s
+        sum(case when s.has_discount = 1 then 1 else 0 end)
+            as orders_with_discount
+    from customers as c
+    inner join sales as s
         on c.customer_id = s.customer_id
     group by c.customer_id, c.full_name, c.territory_id
 )
