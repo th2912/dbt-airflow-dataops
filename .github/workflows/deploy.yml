@@ -15,7 +15,7 @@ jobs:
   # Xác định môi trường và target DBT dựa trên nhánh được push
   # ---------------------------------------------------------------------------
   determine-environment:
-    runs-on: windows-latest
+    runs-on: [self-hosted, Windows, X64]
     outputs:
       environment: ${{ steps.env.outputs.environment }}
       target: ${{ steps.env.outputs.target }}
@@ -39,7 +39,7 @@ jobs:
   # ---------------------------------------------------------------------------
   deploy:
     needs: determine-environment
-    runs-on: windows-latest
+    runs-on: [self-hosted, Windows, X64]
     environment: ${{ needs.determine-environment.outputs.environment }}
     steps:
       - name: Checkout code
@@ -62,6 +62,7 @@ jobs:
           Write-Host "ODBC Driver 17 for SQL Server (64-bit) đã có sẵn."
 
       - name: Install dbt and SQL Server adapter
+        shell: pwsh
         run: |
           pip install --upgrade pip
           pip install dbt-core==1.8.7 dbt-sqlserver==1.8.7 pyodbc==4.0.39
@@ -83,11 +84,12 @@ jobs:
         working-directory: ./dbt
         env:
           DBT_TARGET: ${{ needs.determine-environment.outputs.target }}
+        shell: pwsh
         run: |
-          echo "Running pre-deployment validation for target=$DBT_TARGET"
-          dbt deps --target $DBT_TARGET
-          dbt compile --target $DBT_TARGET
-          echo "Pre-deployment validation passed."
+          Write-Host "Running pre-deployment validation for target=$env:DBT_TARGET"
+          dbt deps --target $env:DBT_TARGET
+          dbt compile --target $env:DBT_TARGET
+          Write-Host "Pre-deployment validation passed."
 
       # -------------------------------------------------------------------
       # Run DBT models (cd deploy)
@@ -97,9 +99,10 @@ jobs:
         working-directory: ./dbt
         env:
           DBT_TARGET: ${{ needs.determine-environment.outputs.target }}
+        shell: pwsh
         run: |
-          echo "Running DBT models on target=$DBT_TARGET"
-          dbt run --target $DBT_TARGET
+          Write-Host "Running DBT models on target=$env:DBT_TARGET"
+          dbt run --target $env:DBT_TARGET
 
       # -------------------------------------------------------------------
       # Run DBT tests (data quality)
@@ -109,9 +112,10 @@ jobs:
         working-directory: ./dbt
         env:
           DBT_TARGET: ${{ needs.determine-environment.outputs.target }}
+        shell: pwsh
         run: |
-          echo "Running DBT data quality tests on target=$DBT_TARGET"
-          dbt test --target $DBT_TARGET
+          Write-Host "Running DBT data quality tests on target=$env:DBT_TARGET"
+          dbt test --target $env:DBT_TARGET
 
       # -------------------------------------------------------------------
       # Post-deployment health check
@@ -121,10 +125,11 @@ jobs:
         working-directory: ./dbt
         env:
           DBT_TARGET: ${{ needs.determine-environment.outputs.target }}
+        shell: pwsh
         run: |
-          echo "Performing post-deployment health check on target=$DBT_TARGET"
-          dbt test --target $DBT_TARGET --select "not_null unique" || true
-          echo "Health check completed."
+          Write-Host "Performing post-deployment health check on target=$env:DBT_TARGET"
+          dbt test --target $env:DBT_TARGET --select "not_null unique" || true
+          Write-Host "Health check completed."
 
       # -------------------------------------------------------------------
       # Generate DBT documentation
@@ -134,9 +139,10 @@ jobs:
         working-directory: ./dbt
         env:
           DBT_TARGET: ${{ needs.determine-environment.outputs.target }}
+        shell: pwsh
         run: |
-          dbt docs generate --target $DBT_TARGET
-          echo "DBT documentation generated."
+          dbt docs generate --target $env:DBT_TARGET
+          Write-Host "DBT documentation generated."
 
       # -------------------------------------------------------------------
       # Deployment notification
