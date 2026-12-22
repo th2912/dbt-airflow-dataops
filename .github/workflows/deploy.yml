@@ -15,30 +15,31 @@ jobs:
   # Xác định môi trường và target DBT dựa trên nhánh được push
   # ---------------------------------------------------------------------------
   determine-environment:
-    runs-on: ubuntu-24.04
+    runs-on: windows-latest
     outputs:
       environment: ${{ steps.env.outputs.environment }}
       target: ${{ steps.env.outputs.target }}
     steps:
       - name: Determine environment and DBT target
         id: env
+        shell: pwsh
         run: |
-          if [[ "${{ github.ref }}" == "refs/heads/main" ]]; then
-            echo "environment=production" >> $GITHUB_OUTPUT
-            echo "target=prod" >> $GITHUB_OUTPUT
-            echo "::notice::Nhánh main được push -> PRODUCTION (target=prod)"
-          else
-            echo "environment=development" >> $GITHUB_OUTPUT
-            echo "target=dev" >> $GITHUB_OUTPUT
-            echo "::notice::Nhánh develop được push -> DEVELOPMENT (target=dev)"
-          fi
+          if ("${{ github.ref }}" -eq "refs/heads/main") {
+            echo "environment=production" >> $env:GITHUB_OUTPUT
+            echo "target=prod" >> $env:GITHUB_OUTPUT
+            Write-Host "::notice::Nhánh main được push -> PRODUCTION (target=prod)"
+          } else {
+            echo "environment=development" >> $env:GITHUB_OUTPUT
+            echo "target=dev" >> $env:GITHUB_OUTPUT
+            Write-Host "::notice::Nhánh develop được push -> DEVELOPMENT (target=dev)"
+          }
 
   # ---------------------------------------------------------------------------
   # Triển khai pipeline (chạy sau khi xác định môi trường)
   # ---------------------------------------------------------------------------
   deploy:
     needs: determine-environment
-    runs-on: ubuntu-24.04
+    runs-on: windows-latest
     environment: ${{ needs.determine-environment.outputs.environment }}
     steps:
       - name: Checkout code
@@ -50,40 +51,15 @@ jobs:
           python-version: '3.11'
           cache: 'pip'
 
-      - name: Install Microsoft ODBC Driver 17
-        shell: bash
+      - name: Check ODBC Driver 17 for SQL Server (Windows)
+        shell: pwsh
         run: |
-          set -euxo pipefail
-
-          # Update Ubuntu packages
-          sudo apt-get update
-
-          # Install prerequisites
-          sudo apt-get install -y curl ca-certificates
-
-          # Remove any incorrect Microsoft repository entries
-          sudo rm -f /etc/apt/sources.list.d/mssql-release.list
-
-          # Add the official Microsoft repository for Ubuntu 24.04
-          curl -fsSL https://packages.microsoft.com/config/ubuntu/24.04/prod.list \
-            | sudo tee /etc/apt/sources.list.d/mssql-release.list > /dev/null
-
-          # Update package index
-          sudo apt-get update
-
-          # Accept Microsoft ODBC EULA
-          echo "msodbcsql17 msodbcsql/ACCEPT_EULA boolean true" \
-            | sudo debconf-set-selections
-
-          # Install ODBC Driver 17
-          sudo ACCEPT_EULA=Y apt-get install -y msodbcsql17
-
-          # Install unixODBC
-          sudo apt-get install -y unixodbc unixodbc-dev
-
-          # Verify installation
-          odbcinst -q -d
-          odbcinst -q -d | grep -F "ODBC Driver 17 for SQL Server"
+          $driver = Get-OdbcDriver -Name "ODBC Driver 17 for SQL Server" -Platform "64-bit" -ErrorAction SilentlyContinue
+          if (-not $driver) {
+            Write-Host "::error::ODBC Driver 17 for SQL Server (64-bit) không được tìm thấy trên runner Windows."
+            exit 1
+          }
+          Write-Host "ODBC Driver 17 for SQL Server (64-bit) đã có sẵn."
 
       - name: Install dbt and SQL Server adapter
         run: |
@@ -168,6 +144,7 @@ jobs:
       - name: Notify deployment result
         id: notify
         if: always()
+        shell: bash
         run: |
           ENVIRONMENT="${{ needs.determine-environment.outputs.environment }}"
           TARGET="${{ needs.determine-environment.outputs.target }}"
