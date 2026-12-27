@@ -17,9 +17,6 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # ---------------------------------------------------------------------------
-  # 1. PR validation: tiêu đề PR, kích thước file, xung đột hợp nhất (chỉ PR)
-  # ---------------------------------------------------------------------------
   validate-pr:
     runs-on: windows-latest
     if: github.event_name == 'pull_request'
@@ -74,9 +71,7 @@ jobs:
             echo "::warning::Branch chưa cập nhật với base branch."
           fi
 
-  # ---------------------------------------------------------------------------
-  # 2. Python linting (flake8 + black) - không cần DB
-  # ---------------------------------------------------------------------------
+
   python-lint:
     runs-on: windows-latest
     steps:
@@ -100,9 +95,6 @@ jobs:
         run: |
           black --check --line-length=120 airflow/dags/
 
-  # ---------------------------------------------------------------------------
-  # 3. SQL linting (sqlfluff) - không cần DB
-  # ---------------------------------------------------------------------------
   sql-lint:
     runs-on: windows-latest
     steps:

@@ -1,9 +1,5 @@
 version: 2
 
-# Expected latency: AdventureWorks 2014 is a historical snapshot, not a daily feed.
-# Production policy is warn after 24 hours and error after 48 hours without a new ModifiedDate.
-# On this lab database the check runs and reports the snapshot as stale. That result is expected.
-
 sources:
   - name: adventureworks
     database: AdventureWorks2014
@@ -188,4 +184,4 @@ sources:
           - name: EmailPromotion
             description: Email promotion preference
           - name: ModifiedDate
-            description: Date when the record was last modified 
+            description: Date when the record was last modified

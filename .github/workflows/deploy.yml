@@ -191,3 +191,5 @@ jobs:
           name: deployment-logs-${{ needs.determine-environment.outputs.environment }}
           path: deployment-logs/
           retention-days: 30
+
+# Trigger CD on self-hosted Windows runner with ODBC Driver 17
