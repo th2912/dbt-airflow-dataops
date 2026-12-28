@@ -11,9 +11,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # ---------------------------------------------------------------------------
-  # Xác định môi trường và target DBT dựa trên nhánh được push
-  # ---------------------------------------------------------------------------
+
   determine-environment:
     runs-on: [self-hosted, Windows, X64]
     outputs:
@@ -22,21 +20,19 @@ jobs:
     steps:
       - name: Determine environment and DBT target
         id: env
-        shell: pwsh
+        shell: powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command ". '{0}'"
         run: |
           if ("${{ github.ref }}" -eq "refs/heads/main") {
-            echo "environment=production" >> $env:GITHUB_OUTPUT
-            echo "target=prod" >> $env:GITHUB_OUTPUT
+            $output = "environment=production`ntarget=prod`n"
+            [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, $output, [System.Text.UTF8Encoding]::new($false))
             Write-Host "::notice::Nhánh main được push -> PRODUCTION (target=prod)"
           } else {
-            echo "environment=development" >> $env:GITHUB_OUTPUT
-            echo "target=dev" >> $env:GITHUB_OUTPUT
+            $output = "environment=development`ntarget=dev`n"
+            [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, $output, [System.Text.UTF8Encoding]::new($false))
             Write-Host "::notice::Nhánh develop được push -> DEVELOPMENT (target=dev)"
           }
 
-  # ---------------------------------------------------------------------------
-  # Triển khai pipeline (chạy sau khi xác định môi trường)
-  # ---------------------------------------------------------------------------
+
   deploy:
     needs: determine-environment
     runs-on: [self-hosted, Windows, X64]
@@ -52,7 +48,7 @@ jobs:
           cache: 'pip'
 
       - name: Check ODBC Driver 17 for SQL Server (Windows)
-        shell: pwsh
+        shell: powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command ". '{0}'"
         run: |
           $driver = Get-OdbcDriver -Name "ODBC Driver 17 for SQL Server" -Platform "64-bit" -ErrorAction SilentlyContinue
           if (-not $driver) {
@@ -62,7 +58,7 @@ jobs:
           Write-Host "ODBC Driver 17 for SQL Server (64-bit) đã có sẵn."
 
       - name: Install dbt and SQL Server adapter
-        shell: pwsh
+        shell: powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command ". '{0}'"
         run: |
           pip install --upgrade pip
           pip install dbt-core==1.8.7 dbt-sqlserver==1.8.7 pyodbc==4.0.39
@@ -73,116 +69,109 @@ jobs:
           dbt_target: ${{ needs.determine-environment.outputs.target }}
           dbt_server: ${{ secrets.DBT_SERVER }}
           dbt_user: ${{ secrets.DBT_USER }}
-          dbt_password: ${{ secrets.DBT_PASSWRD }}
+          dbt_password: ${{ secrets.DBT_PASSWORD }}
           dbt_database: ${{ secrets.DBT_DATABASE }}
 
-      # -------------------------------------------------------------------
-      # Pre-deployment validation: dependencies + compile
-      # -------------------------------------------------------------------
+
       - name: Pre-deployment validation (dbt deps + compile)
         id: pre-deploy
         working-directory: ./dbt
         env:
           DBT_TARGET: ${{ needs.determine-environment.outputs.target }}
-        shell: pwsh
+        shell: powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command ". '{0}'"
         run: |
           Write-Host "Running pre-deployment validation for target=$env:DBT_TARGET"
           dbt deps --target $env:DBT_TARGET
           dbt compile --target $env:DBT_TARGET
           Write-Host "Pre-deployment validation passed."
 
-      # -------------------------------------------------------------------
-      # Run DBT models (cd deploy)
-      # -------------------------------------------------------------------
+
       - name: Run DBT models (dbt run)
         id: dbt-run
         working-directory: ./dbt
         env:
           DBT_TARGET: ${{ needs.determine-environment.outputs.target }}
-        shell: pwsh
+        shell: powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command ". '{0}'"
         run: |
           Write-Host "Running DBT models on target=$env:DBT_TARGET"
           dbt run --target $env:DBT_TARGET
 
-      # -------------------------------------------------------------------
-      # Run DBT tests (data quality)
-      # -------------------------------------------------------------------
+
       - name: Run DBT tests (dbt test)
         id: dbt-test
         working-directory: ./dbt
         env:
           DBT_TARGET: ${{ needs.determine-environment.outputs.target }}
-        shell: pwsh
+        shell: powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command ". '{0}'"
         run: |
           Write-Host "Running DBT data quality tests on target=$env:DBT_TARGET"
           dbt test --target $env:DBT_TARGET
 
-      # -------------------------------------------------------------------
-      # Post-deployment health check
-      # -------------------------------------------------------------------
+
       - name: Post-deployment health check
         id: health-check
         working-directory: ./dbt
         env:
           DBT_TARGET: ${{ needs.determine-environment.outputs.target }}
-        shell: pwsh
+        shell: powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command ". '{0}'"
         run: |
           Write-Host "Performing post-deployment health check on target=$env:DBT_TARGET"
-          dbt test --target $env:DBT_TARGET --select "not_null unique" || true
+          dbt test --target $env:DBT_TARGET --select "not_null unique"
+          if ($LASTEXITCODE -ne 0) {
+            Write-Warning "Health check dbt test reported failures; continuing as configured."
+            $global:LASTEXITCODE = 0
+          }
           Write-Host "Health check completed."
 
-      # -------------------------------------------------------------------
-      # Generate DBT documentation
-      # -------------------------------------------------------------------
+
       - name: Generate DBT documentation
         id: docs
         working-directory: ./dbt
         env:
           DBT_TARGET: ${{ needs.determine-environment.outputs.target }}
-        shell: pwsh
+        shell: powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command ". '{0}'"
         run: |
           dbt docs generate --target $env:DBT_TARGET
           Write-Host "DBT documentation generated."
 
-      # -------------------------------------------------------------------
-      # Deployment notification
-      # -------------------------------------------------------------------
+
       - name: Notify deployment result
         id: notify
         if: always()
-        shell: bash
+        shell: powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command ". '{0}'"
+        env:
+          ENVIRONMENT: ${{ needs.determine-environment.outputs.environment }}
+          TARGET: ${{ needs.determine-environment.outputs.target }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          COMMIT: ${{ github.sha }}
+          AUTHOR: ${{ github.actor }}
+          DEPLOY_STATUS: ${{ job.status }}
         run: |
-          ENVIRONMENT="${{ needs.determine-environment.outputs.environment }}"
-          TARGET="${{ needs.determine-environment.outputs.target }}"
-          RUN_ID="${{ github.run_id }}"
-          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          COMMIT="${{ github.sha }}"
-          AUTHOR="${{ github.actor }}"
+          if ($env:DEPLOY_STATUS -eq "success") {
+            $STATUS = "success"
+            Write-Host "Deployment to $env:ENVIRONMENT ($env:TARGET) completed successfully."
+            Write-Host "Commit: $env:COMMIT"
+            Write-Host "Run URL: $env:RUN_URL"
+          } else {
+            $STATUS = "failure"
+            Write-Host "Deployment to $env:ENVIRONMENT ($env:TARGET) FAILED."
+            Write-Host "Commit: $env:COMMIT"
+            Write-Host "Run URL: $env:RUN_URL"
+            Write-Host "Please check the failed step above."
+          }
 
-          if [ "${{ job.status }}" = "success" ]; then
-            STATUS="success"
-            echo "Deployment to $ENVIRONMENT ($TARGET) completed successfully."
-            echo "Commit: $COMMIT"
-            echo "Run URL: $RUN_URL"
-          else
-            STATUS="failure"
-            echo "Deployment to $ENVIRONMENT ($TARGET) FAILED."
-            echo "Commit: $COMMIT"
-            echo "Run URL: $RUN_URL"
-            echo "Please check the failed step above."
-          fi
-
-          echo "========================================"
-          mkdir -p deployment-logs
-          {
-            echo "STATUS=$STATUS"
-            echo "ENVIRONMENT=$ENVIRONMENT"
-            echo "TARGET=$TARGET"
-            echo "COMMIT=$COMMIT"
-            echo "AUTHOR=$AUTHOR"
-            echo "RUN_ID=$RUN_ID"
-          } > deployment-logs/deploy_${ENVIRONMENT}_${RUN_ID}.log
-          echo "status=$STATUS" >> $GITHUB_OUTPUT
+          Write-Host "========================================"
+          New-Item -ItemType Directory -Force -Path deployment-logs | Out-Null
+          @(
+            "STATUS=$STATUS"
+            "ENVIRONMENT=$env:ENVIRONMENT"
+            "TARGET=$env:TARGET"
+            "COMMIT=$env:COMMIT"
+            "AUTHOR=$env:AUTHOR"
+            "RUN_ID=$env:RUN_ID"
+          ) | Set-Content -Path "deployment-logs/deploy_$($env:ENVIRONMENT)_$($env:RUN_ID).log" -Encoding UTF8
+          [System.IO.File]::AppendAllText($env:GITHUB_OUTPUT, "status=$STATUS`n", [System.Text.UTF8Encoding]::new($false))
 
       - name: Upload deployment logs
         uses: actions/upload-artifact@v4
@@ -191,5 +180,3 @@ jobs:
           name: deployment-logs-${{ needs.determine-environment.outputs.environment }}
           path: deployment-logs/
           retention-days: 30
-
-# Trigger CD on self-hosted Windows runner with ODBC Driver 17

@@ -28,7 +28,7 @@ runs:
   using: 'composite'
   steps:
     - name: Create DBT profiles.yml
-      shell: bash
+      shell: powershell.exe -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command ". '{0}'"
       env:
         DBT_TARGET: ${{ inputs.dbt_target }}
         DBT_SERVER: ${{ inputs.dbt_server }}
@@ -36,16 +36,13 @@ runs:
         DBT_PASSWORD: ${{ inputs.dbt_password }}
         DBT_DATABASE: ${{ inputs.dbt_database }}
       run: |
-        set -euo pipefail
-
-        if [[ "$DBT_TARGET" != "dev" && "$DBT_TARGET" != "prod" ]]; then
-          echo "::error::Invalid DBT target: $DBT_TARGET"
+        if ($env:DBT_TARGET -ne "dev" -and $env:DBT_TARGET -ne "prod") {
+          Write-Host "::error::Invalid DBT target: $env:DBT_TARGET"
           exit 1
-        fi
+        }
 
-        mkdir -p "$HOME/.dbt"
-
-        python3 - <<'PY'
+        New-Item -ItemType Directory -Force -Path (Join-Path $HOME ".dbt") | Out-Null
+        $pythonScript = @'
         import json
         import os
         from pathlib import Path
@@ -96,4 +93,5 @@ runs:
 
         print(f"Created DBT profiles.yml for target: {target}")
         print(f"Profile location: {output}")
-        PY
+        '@
+        $pythonScript | python -
